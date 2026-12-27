@@ -103,7 +103,7 @@ public struct MainContentView: View {
     private func sidebar(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: compact ? 6 : 8) {
-                BrandMark().frame(width: compact ? 23 : 27, height: compact ? 25 : 29)
+                ApplicationMark(size: compact ? 28 : 32)
                 Text(verbatim: "shadowStable")
                     .font(.system(size: compact ? 14 : 16, weight: .bold))
                     .tracking(-0.45)
@@ -216,23 +216,5 @@ private struct SidebarStyle: ButtonStyle {
                         in: RoundedRectangle(cornerRadius: 8))
             .opacity(configuration.isPressed ? 0.68 : 1)
             .onHover { hovered.wrappedValue = $0 }
-    }
-}
-
-private struct BrandMark: View {
-    var body: some View {
-        Canvas { ctx, size in
-            ctx.scaleBy(x: size.width / 32, y: size.height / 34)
-            var path = Path()
-            path.addLines([CGPoint(x: 16, y: 1), CGPoint(x: 30, y: 7), CGPoint(x: 26, y: 12),
-                           CGPoint(x: 16, y: 8), CGPoint(x: 9, y: 11), CGPoint(x: 29, y: 18),
-                           CGPoint(x: 26, y: 25), CGPoint(x: 16, y: 33), CGPoint(x: 3, y: 24),
-                           CGPoint(x: 7, y: 19), CGPoint(x: 16, y: 25), CGPoint(x: 21, y: 21),
-                           CGPoint(x: 2, y: 14), CGPoint(x: 2, y: 7)])
-            path.closeSubpath()
-            ctx.fill(path, with: .linearGradient(.init(colors: [.cyan, .mint, .blue, .indigo]),
-                                                  startPoint: .zero, endPoint: CGPoint(x: 25, y: 34)))
-        }
-        .accessibilityHidden(true)
     }
 }

@@ -2,6 +2,30 @@ import AppKit
 import Foundation
 import SwiftUI
 
+// Use the installed bundle artwork for product identity. The menu bar button
+// continues to represent the current protection state.
+struct ApplicationMark: View {
+    let size: CGFloat
+
+    private static var artwork: NSImage { NSApp.applicationIconImage }
+
+    var body: some View {
+        Image(nsImage: Self.artwork)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+
+    static func menuIcon() -> NSImage? {
+        // Mutating NSApp's shared image would change its size in other views.
+        let icon = artwork.copy() as? NSImage
+        icon?.size = NSSize(width: 18, height: 18)
+        return icon
+    }
+}
+
 // MARK: - App Navigation Tabs
 
 public enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
@@ -165,17 +189,6 @@ extension OverallVerdict {
             return Color.ssWarning
         case .blocked:
             return Color.ssRisk
-        }
-    }
-
-    var nsAccentColor: NSColor {
-        switch self {
-        case .ready:
-            return .systemGreen
-        case .caution:
-            return .systemOrange
-        case .blocked:
-            return .systemRed
         }
     }
 }

@@ -21,7 +21,8 @@ let fileManager = FileManager.default
 
 func drawIcon(size: Int) -> CGImage? {
     let s = CGFloat(size)
-    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+    let small = size <= 32
     let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
 
     guard let ctx = CGContext(
@@ -101,7 +102,7 @@ func drawIcon(size: Int) -> CGImage? {
 
     // Subtle concentric signal/radar rings
     let center = CGPoint(x: s * 0.5, y: s * 0.51)
-    for (radiusFactor, alpha) in [(0.29, 0.08), (0.38, 0.055)] {
+    for (radiusFactor, alpha) in [(0.29, 0.08), (0.38, 0.055)] where size >= 64 {
         let r = s * CGFloat(radiusFactor)
         ctx.setStrokeColor(CGColor(red: 0.85, green: 0.99, blue: 0.98, alpha: CGFloat(alpha)))
         ctx.setLineWidth(max(1.0, s * 0.004))
@@ -111,9 +112,15 @@ func drawIcon(size: Int) -> CGImage? {
     // Crisp inner rim highlight on the squircle
     ctx.addPath(squirclePath)
     ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.20))
-    ctx.setLineWidth(max(1.0, s * 0.007))
+    ctx.setLineWidth(max(0.5, s * 0.007))
     ctx.strokePath()
     ctx.restoreGState()
+
+    // A slightly larger shield and a single sharp pulse stay legible at menu and list sizes.
+    if small {
+        ctx.translateBy(x: -s * 0.08, y: -s * 0.08)
+        ctx.scaleBy(x: 1.16, y: 1.16)
+    }
 
     // 3. Central geometric shield silhouette
     let shieldPath = CGMutablePath()
@@ -172,22 +179,19 @@ func drawIcon(size: Int) -> CGImage? {
     ctx.saveGState()
     ctx.addPath(shieldPath)
     ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.85))
-    ctx.setLineWidth(max(1.0, s * 0.008))
+    ctx.setLineWidth(max(0.35, s * 0.008))
     ctx.strokePath()
     ctx.restoreGState()
 
     // 4. Steady stability pulse waveform inside the shield
     let pulsePath = CGMutablePath()
-    pulsePath.move(to: CGPoint(x: s * 0.328, y: s * 0.510))
-    pulsePath.addLine(to: CGPoint(x: s * 0.398, y: s * 0.510))
-    pulsePath.addLine(to: CGPoint(x: s * 0.428, y: s * 0.452))
-    pulsePath.addLine(to: CGPoint(x: s * 0.478, y: s * 0.625))
-    pulsePath.addLine(to: CGPoint(x: s * 0.530, y: s * 0.392))
-    pulsePath.addLine(to: CGPoint(x: s * 0.574, y: s * 0.542))
-    pulsePath.addLine(to: CGPoint(x: s * 0.602, y: s * 0.510))
-    pulsePath.addLine(to: CGPoint(x: s * 0.648, y: s * 0.510))
+    let points: [(CGFloat, CGFloat)] = small
+        ? [(0.33, 0.51), (0.414, 0.51), (0.465, 0.616), (0.535, 0.403), (0.593, 0.51), (0.67, 0.51)]
+        : [(0.328, 0.510), (0.398, 0.510), (0.428, 0.452), (0.478, 0.625),
+           (0.530, 0.392), (0.574, 0.542), (0.602, 0.510), (0.648, 0.510)]
+    pulsePath.addLines(between: points.map { CGPoint(x: s * $0.0, y: s * $0.1) })
 
-    let strokeWidth = max(1.6, s * 0.040)
+    let strokeWidth = small ? max(0.98, s * 0.052) : s * 0.040
     let strokedPulse = pulsePath.copy(
         strokingWithWidth: strokeWidth,
         lineCap: .round,
@@ -213,6 +217,7 @@ func drawIcon(size: Int) -> CGImage? {
     ctx.restoreGState()
 
     // Crisp emerald status dot at the steady end of the pulse wave
+    if small { return ctx.makeImage() }
     let dotRadius = max(1.0, s * 0.024)
     let dotCenter = CGPoint(x: s * 0.668, y: s * 0.510)
     ctx.saveGState()

@@ -32,7 +32,7 @@ Use **History** to filter checks by source, review IP changes and export CSV or 
 
 Manage on-screen alerts for all 22 checks in Preferences, or expand a group in Protection and select the bell next to a check. Set warnings, informational results and failures independently to Default, Ignore or Pin alert. For timed checks, you can pin slow results, for example when Claude core latency exceeds 500 ms. Missing timings never trigger a threshold.
 
-Ignore excludes only the selected status for that check from the menu bar icon and alert summary. You can expand ignored rows at any time. The icon turns green when monitoring is working normally and no other alerts remain. Green does not mean automatic force quit is enabled. IP changes, baseline mismatches and protection lockouts still trigger separate alerts. Raw counts, the overall verdict, history, notifications and protection decisions stay unchanged.
+Ignore excludes only the selected status for that check from the menu bar icon and alert summary. You can expand ignored rows at any time. When monitoring is running normally and no alerts remain, a green pulse in a shield means automatic protection is active. A green check in a ring means monitoring only. IP changes, baseline mismatches and protection lockouts still trigger separate alerts. Raw counts, the overall verdict, history, notifications and protection decisions stay unchanged.
 
 A green circle with a check mark indicates monitoring with no pending alerts. With automatic protection active, a green shield indicates the same clear state.
 
@@ -61,25 +61,27 @@ In Preferences, open **Local AI review**. Preview the summary and save it in a l
 
 Requires **a Mac with Apple Silicon and macOS 14 or later**. The download is signed ad hoc and has not been notarized by Apple. macOS may block the first launch. You can also build from trusted source using the steps below.
 
-**Downloads and updates**　Get the macOS archive from [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases/latest) or choose **Check for Updates** in the menu bar. Automatic checks are off by default and run at most once a day when enabled. GitHub sees your public IP. Settings and reports stay on your Mac.
+**Downloads and updates**　Get the Apple Silicon DMG from [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases/latest) or choose **Check for Updates** in the menu bar. Automatic checks are off by default and run at most once a day when enabled. GitHub sees your public IP. Settings and reports stay on your Mac.
 
-Download in your browser and install manually. Save your work, quit protected apps and back up the old version first. **Protection stops between quitting and relaunching shadowStable.**
+On 1.3.13 (21) or earlier, download the DMG from the release page. Before upgrading, save your work, close protected apps, back up the old version and quit shadowStable from the menu bar. **Protection stops between quitting and relaunching shadowStable.**
+
+Open the DMG and drag shadowStable to Applications. Confirm replacement if prompted, eject the disk image, then launch shadowStable from Applications.
 
 Building requires Swift 6. There are no third-party package dependencies.
 
 ```bash
 ./scripts/test.sh
-./scripts/build_app.sh
+./scripts/build_app.sh --dmg
 ```
 
-After building, open `dist/shadowStable.app` in Finder.
+The app and DMG appear in `dist/`. Omit `--dmg` to build just the app.
 
 <details>
 <summary>Build options, existing settings and manual force quit</summary>
 
 On a fresh install, monitoring is on and automatic force quit is off. The app does not import data from a separate directory used by an older version. Avoid copying old settings manually. **If existing settings in the same data directory enable automatic force quit, your rules can close selected apps as soon as shadowStable starts.** A missing, empty or unreadable target list in those settings does not authorize force quit for the default apps. Review and select your targets again.
 
-**To upgrade to 1.3.13 (21)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
+**To upgrade to 1.3.15 (23)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
 
 Use `--output-dir DIR` for a fresh output location. Add `--install` to also install at `/Applications/shadowStable.app`. The script refuses to overwrite either copy. Tests run offline by default. The independent flags `--device` and `--live` allow machine-specific checks and external probes respectively. See `./scripts/test.sh --help` for the separate login plist and child termination tests.
 

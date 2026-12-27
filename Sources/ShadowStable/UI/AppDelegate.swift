@@ -226,7 +226,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         // App Menu
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu(title: "shadowStable")
-        appMenu.addItem(withTitle: L10n.text("about.title"), action: #selector(handleAbout), keyEquivalent: "").target = self
+        let about = appMenu.addItem(withTitle: L10n.text("about.title"), action: #selector(handleAbout), keyEquivalent: "")
+        about.target = self
+        about.image = ApplicationMark.menuIcon()
         appMenu.addItem(withTitle: L10n.text("updates.check"), action: #selector(handleUpdateCheck), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(

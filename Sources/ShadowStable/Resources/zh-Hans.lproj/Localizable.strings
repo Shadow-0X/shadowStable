@@ -1126,7 +1126,7 @@
 "updates.later" = "明天提醒";
 "updates.limited" = "GitHub 暂时限制了检查次数，请稍后再试。";
 "updates.log" = "更新日志";
-"updates.noAsset" = "该版本暂无适用的 Apple Silicon 应用包。";
+"updates.noAsset" = "该版本暂无适用于 Apple Silicon 的 DMG，请查看发布页。";
 "updates.previous" = "上次查到的正式版 {0}";
 "updates.privacy" = "只查询 GitHub 正式版，不自动下载。GitHub 可见出口 IP，应用不会发送设置或检测记录。";
 "updates.skip" = "跳过此版本";
@@ -1143,7 +1143,7 @@
 "upgrade.delay" = "安装前请保存工作和设置，退出受控软件并处理锁定状态。";
 "upgrade.detected" = "检测到 {0} 项";
 "upgrade.failed" = "无法打开下载链接。请返回检查版本或访问更新日志。";
-"upgrade.install" = "下载完成后，请手动安装新版。";
+"upgrade.install" = "打开 DMG，将 shadowStable 拖入「应用程序」。推出磁盘映像后，从「应用程序」启动新版。";
 "upgrade.lock" = "风险锁定";
 "upgrade.locked" = "已触发";
 "upgrade.running" = "运行中的受控软件";

@@ -1126,7 +1126,7 @@
 "updates.later" = "Remind me tomorrow";
 "updates.limited" = "GitHub’s request limit was reached. Try again later.";
 "updates.log" = "Release notes";
-"updates.noAsset" = "No Apple Silicon app package is available for this release.";
+"updates.noAsset" = "No Apple Silicon DMG is available. Check the release page.";
 "updates.previous" = "Last known release · {0}";
 "updates.privacy" = "Checks GitHub for stable releases without downloading them. GitHub sees your public IP. Settings and reports stay on this Mac.";
 "updates.skip" = "Skip this version";
@@ -1143,7 +1143,7 @@
 "upgrade.delay" = "Before installing, save your work and settings, quit protected apps and resolve any lock.";
 "upgrade.detected" = "{0} detected";
 "upgrade.failed" = "Could not open the download link. Check the version again or open the release notes.";
-"upgrade.install" = "Install the update manually after the download finishes.";
+"upgrade.install" = "Open the DMG and drag shadowStable to Applications. Eject the disk image, then launch the new version from Applications.";
 "upgrade.lock" = "Risk lock";
 "upgrade.locked" = "Triggered";
 "upgrade.running" = "Running targets";

@@ -340,6 +340,43 @@ struct SettingsIssue: View {
     }
 }
 
+private struct TargetAppIcon: View {
+    let target: GuardTargetApp
+    @Environment(\.workbenchPreview) private var preview
+    private var icon = State<NSImage?>(initialValue: nil)
+
+    init(target: GuardTargetApp) {
+        self.target = target
+    }
+
+    var body: some View {
+        Group {
+            if let icon = icon.wrappedValue {
+                Image(nsImage: icon).resizable().scaledToFit()
+            } else {
+                Image(systemName: target.isCommandLine ? "terminal" : "app.dashed")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(target.isCommandLine ? Color.ssSecondary : .ssAccent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(target.isCommandLine ? Color.ssBackground : .ssSelection,
+                                in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        // Resolve once per visible row, independently of the live process count.
+        .task(id: target) {
+            icon.wrappedValue = nil
+            guard !preview, !target.isCommandLine else { return }
+            let workspace = NSWorkspace.shared
+            let url = target.appBundlePath.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? target.bundleIdentifier.flatMap { workspace.urlForApplication(withBundleIdentifier: $0) }
+            guard let url, url.isFileURL,
+                  let info = try? url.resourceValues(forKeys: [.isApplicationKey, .volumeIsLocalKey]),
+                  info.isApplication == true, info.volumeIsLocal == true else { return }
+            icon.wrappedValue = workspace.icon(forFile: url.path)
+        }
+    }
+}
+
 private struct SettingsTargetsView: View {
     @Bindable var viewModel: AppViewModel
     private var addingTarget = State(initialValue: false)
@@ -484,12 +521,8 @@ private struct SettingsTargetsView: View {
         let status = pids.map { $0.isEmpty ? L10n.text("guard.stopped") : L10n.text("guard.running", $0.count) }
         let remove = L10n.text("ui.settings.removeTarget", identity)
         return HStack(spacing: 12) {
-            Image(systemName: target.isCommandLine ? "terminal" : "app.dashed")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(target.isCommandLine ? Color.ssSecondary : .ssAccent)
+            TargetAppIcon(target: target)
                 .frame(width: 36, height: 36)
-                .background(target.isCommandLine ? Color.ssBackground : .ssSelection,
-                            in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {

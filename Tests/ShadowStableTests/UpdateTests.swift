@@ -5,7 +5,7 @@ import Testing
 @Suite("Release metadata and update management")
 struct UpdateTests {
     private static let newer = "1.4.0"
-    private static let archive = "shadowStable-1.4.0-macos-arm64.zip"
+    private static let archive = "shadowStable-1.4.0-macos-arm64.dmg"
     private static let url = "https://github.com/Shadow-0X/shadowStable/releases"
     private static let body = "简体\n<details><summary>繁體中文</summary>繁體</details>\n" +
         "<details><summary>English</summary>**English notes**</details>\n" +
@@ -30,7 +30,7 @@ struct UpdateTests {
         #expect(try #require(ReleaseVersion("1.3.10")) == stable)
         let previous = try #require(ReleaseVersion("1.3.11"))
         #expect(previous > stable)
-        let installed = try #require(ReleaseVersion("1.3.12"))
+        let installed = try #require(ReleaseVersion("1.3.13"))
         #expect(installed > previous)
         #expect(try #require(ReleaseVersion(ProbeConstants.appVersion)) > installed)
         #expect(try #require(ReleaseVersion("1.4.0")) > stable)
@@ -84,6 +84,25 @@ struct UpdateTests {
             $0["assets"] = assets
         })
         #expect(invalidHash.digest == nil)
+    }
+
+    @Test("Only the exact Apple Silicon DMG is offered, even alongside older archives")
+    func diskImageSelection() throws {
+        let otherAssets = ["shadowStable-1.4.0-macos-arm64.zip", "shadowStable-1.4.0-source.zip",
+                           "shadowStable-1.4.0-macos-x86_64.dmg", "shadowStable-1.4.0-macos-arm64.dmg.zip"]
+            .map { ["name": $0, "state": "uploaded", "browser_download_url": Self.url + "/download/v1.4.0/" + $0] }
+        let missing = try AppRelease.decode(Self.metadata { $0["assets"] = otherAssets })
+        #expect(!missing.hasPackage && missing.download == nil && missing.digest == nil)
+        let both = try AppRelease.decode(Self.metadata {
+            $0["assets"] = otherAssets + ($0["assets"] as! [[String: String]])
+        })
+        #expect(both.hasPackage && both.filename == Self.archive && both.digest == Self.sha)
+        #expect(both.download?.pathExtension == "dmg")
+        let substituted = try Self.metadata {
+            $0["assets"] = [["name": Self.archive, "state": "uploaded",
+                             "browser_download_url": Self.url + "/download/v1.4.0/shadowStable-1.4.0-macos-arm64.zip"]]
+        }
+        #expect(throws: ReleaseError.invalid) { try AppRelease.decode(substituted) }
     }
 
     @Test("A preview, renamed project, mismatched tag or substituted asset never supplies a download")

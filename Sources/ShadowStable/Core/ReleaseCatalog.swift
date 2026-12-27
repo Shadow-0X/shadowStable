@@ -34,7 +34,11 @@ struct AppRelease: Equatable, Sendable {
     let hasPackage: Bool
 
     var page: URL { Self.log.appending(path: "tag/v\(version)") }
-    var filename: String { "shadowStable-\(version)-macos-arm64.zip" }
+    private static func diskImageName(for version: ReleaseVersion) -> String {
+        "shadowStable-\(version)-macos-arm64.dmg"
+    }
+
+    var filename: String { Self.diskImageName(for: version) }
     var download: URL? {
         guard hasPackage else { return nil }
         return Self.log.appending(path: "download/v\(version)/\(filename)")
@@ -64,7 +68,7 @@ struct AppRelease: Equatable, Sendable {
               meta.html_url == log.appending(path: "tag/v\(version)").absoluteString else {
             throw ReleaseError.invalid
         }
-        let filename = "shadowStable-\(version)-macos-arm64.zip"
+        let filename = diskImageName(for: version)
         let matches = meta.assets.filter { $0.name == filename }
         let asset = matches.first
         guard matches.count <= 1 else { throw ReleaseError.invalid }

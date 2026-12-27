@@ -8,20 +8,23 @@ require_unused() {
 
 install=false
 run_tests=false
+build_dmg=false
 output_dir="${DIST_DIR:-dist}"
 while (( $# )); do
     case "$1" in
         --install) install=true ;;
         --test) run_tests=true ;;
+        --dmg) build_dmg=true ;;
         --output-dir)
             [[ -n "${2:-}" && "$2" != -* ]] || fail "--output-dir requires a directory"
             output_dir="$2"
             shift ;;
         -h|--help)
-            echo "Usage: scripts/build_app.sh [--test] [--output-dir DIR] [--install]"
+            echo "Usage: scripts/build_app.sh [--test] [--output-dir DIR] [--dmg] [--install]"
             echo "  Requires the verified full source-available MITNC-1.0 LICENSE"
             echo "  --test            Run offline tests before building"
             echo "  --output-dir DIR  Output directory (default: dist under the project)"
+            echo "  --dmg             Create a read-only drag-and-drop disk image next to the app"
             echo "  --install         Also install to /Applications if absent"
             exit 0 ;;
         *) fail "Unknown argument: $1" ;;
@@ -33,8 +36,8 @@ PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 APP_NAME="shadowStable"
 EXECUTABLE_NAME="shadowStable"
 BUNDLE_ID="com.shadowstable.app"
-VERSION_SHORT="1.3.13"
-VERSION_BUILD="21"
+VERSION_SHORT="1.3.15"
+VERSION_BUILD="23"
 APPLICATIONS_BUNDLE="/Applications/$APP_NAME.app"
 if $install; then require_unused "$APPLICATIONS_BUNDLE"; fi
 
@@ -45,6 +48,7 @@ mkdir -p -- "$output_dir"
 DIST_DIR="$(cd -- "$output_dir" && pwd -P)"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 require_unused "$APP_BUNDLE"
+if $build_dmg; then require_unused "$DIST_DIR/$APP_NAME-$VERSION_SHORT-macos-arm64.dmg"; fi
 if $run_tests; then
     scripts/test.sh --scratch-path "$(mktemp -d "${TMPDIR:-/tmp}/shadowStable-tests.XXXXXXXX")"
 fi
@@ -95,7 +99,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
     <key>CFBundleExecutable</key>
     <string>${EXECUTABLE_NAME}</string>
     <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
+    <string>AppIcon.icns</string>
     <key>CFBundleIdentifier</key>
     <string>${BUNDLE_ID}</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -134,6 +138,9 @@ cp -X "$PROJECT_DIR/LICENSE" "$RESOURCES_DIR/LICENSE"
 swift scripts/publish_bundle.swift --check-license "$RESOURCES_DIR/LICENSE"
 codesign --force --sign - "$STAGED"
 verify_and_publish "$STAGED" "$APP_BUNDLE"
+if $build_dmg; then
+    swift scripts/build_dmg.swift "$APP_BUNDLE"
+fi
 
 if $install; then
     install_stage="/Applications/.$APP_NAME.$(uuidgen).app"

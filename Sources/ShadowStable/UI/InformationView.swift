@@ -90,7 +90,7 @@ struct InformationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
+                ApplicationMark(size: 56)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: "shadowStable").font(.title2.bold())
                     Text(ProbeConstants.diagnosticVersion).monospacedDigit().foregroundStyle(Color.ssSecondary)
@@ -223,7 +223,9 @@ struct UpgradeReview: View {
                     }
                     Divider()
                     Text(L10n.text("upgrade.continuity")).fixedSize(horizontal: false, vertical: true)
-                    Text(L10n.text("upgrade.install")).foregroundStyle(Color.ssSecondary)
+                    Text(L10n.text("upgrade.install"))
+                        .foregroundStyle(Color.ssSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(verbatim: release.filename).font(.callout.monospaced())
                     if let digest = release.digest {
                         Text(verbatim: "SHA-256  " + digest).font(.caption.monospaced()).textSelection(.enabled)

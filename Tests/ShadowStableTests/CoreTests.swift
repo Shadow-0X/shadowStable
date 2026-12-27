@@ -2130,11 +2130,23 @@ struct CoreTests {
         #expect(button.toolTip == nil)
         #expect(button.image === firstImage)
 
-        // Menu open/close lifecycle must not attach tooltips or fail
+        // Switch contrast without changing the alert, then change risk while tracking.
+        let wasDark = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        button.appearance = NSAppearance(named: wasDark ? .aqua : .darkAqua)
+        controller.applyStatusButtonAppearance(to: button)
+        let themed = try #require(button.image)
+        #expect(themed !== firstImage)
         let dummyMenu = NSMenu()
         controller.menuWillOpen(dummyMenu)
+        vm.latestReport = makeReport(ipv4: "198.51.100.181", trigger: .manualClick, verdict: .blocked)
+        controller.applyStatusButtonAppearance(to: button)
+        let warning = try #require(button.image)
+        #expect(controller.currentButtonVisualState() == .verdict(.blocked))
+        #expect(warning !== themed)
         controller.refresh()
         controller.menuDidClose(dummyMenu)
+        controller.applyStatusButtonAppearance(to: button)
+        #expect(button.image === warning)
         #expect(button.toolTip == nil)
     }
 

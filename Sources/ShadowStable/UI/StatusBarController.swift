@@ -24,8 +24,9 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
     private var isMenuOpen: Bool = false
-    private var hasPendingButtonRefresh: Bool = false
-    private var lastButtonVisualState: StatusButtonVisualState?
+    private var hasPendingButtonDetails = false
+    private var lastButtonIcon: (state: StatusButtonVisualState, dark: Bool)?
+    private var appearanceObservation: NSKeyValueObservation?
     private var lastAccessibilityLabel: String?
     private var menuRefreshTask: Task<Void, Never>?
 
@@ -139,7 +140,9 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(openWindowItem)
         updateItem.target = self
         menu.addItem(updateItem)
-        menu.addItem(withTitle: L10n.text("about.title"), action: #selector(handleAbout), keyEquivalent: "").target = self
+        let about = menu.addItem(withTitle: L10n.text("about.title"), action: #selector(handleAbout), keyEquivalent: "")
+        about.target = self
+        about.image = ApplicationMark.menuIcon()
         menu.addItem(.separator())
         menu.addItem(quitItem)
 
@@ -151,11 +154,20 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         if let button = item.button {
             button.toolTip = nil
             button.removeAllToolTips()
+            button.imageScaling = .scaleNone
+            appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.statusItem != nil else { return }
+                    self.updateStatusButton(self.menuAlerts)
+                }
+            }
         }
         refresh()
     }
 
     public func remove() {
+        appearanceObservation?.invalidate()
+        appearanceObservation = nil
         menuRefreshTask?.cancel()
         menuRefreshTask = nil
         if let statusItem {
@@ -167,18 +179,14 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         }
         statusItem = nil
         isMenuOpen = false
-        hasPendingButtonRefresh = false
-        lastButtonVisualState = nil
+        hasPendingButtonDetails = false
+        lastButtonIcon = nil
         lastAccessibilityLabel = nil
     }
 
     public func refresh() {
         let alerts = menuAlerts
-        if isMenuOpen {
-            hasPendingButtonRefresh = true
-        } else {
-            updateStatusButton(alerts)
-        }
+        updateStatusButton(alerts)
         updateMenuItems(alerts)
     }
 
@@ -196,8 +204,8 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     public func menuDidClose(_ menu: NSMenu) {
         isMenuOpen = false
-        if hasPendingButtonRefresh {
-            hasPendingButtonRefresh = false
+        if hasPendingButtonDetails {
+            hasPendingButtonDetails = false
             updateStatusButton(menuAlerts)
         }
     }
@@ -206,7 +214,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         updateMenuItems(menuAlerts)
         menuRefreshTask?.cancel()
         menuRefreshTask = Task { [weak self] in
-            // Avoid calling back into `updateStatusButton()` while the menu is tracking.
+            // Render the refreshed state once, after the passive snapshot has settled.
             await self?.viewModel.refreshPassiveStatus(notifyStatusBar: false)
             guard !Task.isCancelled, let self else { return }
             self.refresh()
@@ -375,28 +383,17 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     internal func applyStatusButtonAppearance(to button: NSButton, alerts supplied: MenuAlerts? = nil) {
         let alerts = supplied ?? menuAlerts
         let visualState = currentButtonVisualState(alerts)
-        if lastButtonVisualState != visualState || button.image == nil {
-            switch visualState {
-            case .checking:
-                button.image = symbolImage("arrow.triangle.2.circlepath.circle", color: .systemBlue, pointSize: 15)
-            case .guardTripped:
-                button.image = symbolImage("lock.shield.fill", color: .systemRed, pointSize: 15)
-            case .triggeredWithoutGate:
-                button.image = symbolImage("exclamationmark.shield.fill", color: .systemRed, pointSize: 15)
-            case .paused:
-                button.image = symbolImage("pause.circle", color: .systemOrange, pointSize: 15)
-            case .off:
-                button.image = symbolImage("shield.slash", color: nil, pointSize: 15)
-            case .monitorOnlyClear:
-                button.image = symbolImage("checkmark.circle.fill", color: .systemGreen, pointSize: 15)
-            case .limited:
-                button.image = symbolImage("exclamationmark.triangle", color: .systemOrange, pointSize: 15)
-            case .verdict(let verdict):
-                button.image = symbolImage(verdict.symbolName, color: verdict.nsAccentColor, pointSize: 15)
-            case .idle:
-                button.image = symbolImage("shield", color: .systemGray, pointSize: 15)
-            }
-            lastButtonVisualState = visualState
+        let dark = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        if lastButtonIcon?.state != visualState || lastButtonIcon?.dark != dark || button.image == nil {
+            button.image = visualState.menuBarImage(dark: dark)
+            lastButtonIcon = (visualState, dark)
+        }
+
+        // Show a new warning even while the menu is open. Leave tooltip and
+        // accessibility bookkeeping alone until AppKit finishes tracking it.
+        if isMenuOpen {
+            hasPendingButtonDetails = true
+            return
         }
 
         // Explicitly guarantee no native hover tooltip is attached to the menu bar icon;
