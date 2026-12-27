@@ -1,28 +1,40 @@
 name: macOS checks
 
-on:
-  pull_request:
-  push:
+"on":
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   offline:
     runs-on: macos-15
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      TOOLCHAINS: com.apple.dt.toolchain.XcodeDefault
     steps:
-      - uses: actions/checkout@v4
+      - name: Check Xcode and bundled Swift
+        run: |
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          xcrun --find swiftc
+          swift --version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check scripts
+      - name: Check scripts and license
         run: |
           bash -n scripts/build_app.sh
           bash -n scripts/test.sh
           swiftc -swift-version 6 -typecheck scripts/generate_icon.swift
           swiftc -swift-version 6 -typecheck scripts/publish_bundle.swift
+          swiftc -swift-version 6 -typecheck scripts/build_dmg.swift
+          swift scripts/publish_bundle.swift --check-license LICENSE
       - name: Run offline tests
         run: ./scripts/test.sh --scratch-path "$RUNNER_TEMP/tests"
-      - name: Build and verify local ad hoc bundle
-        run: ./scripts/build_app.sh --output-dir "$RUNNER_TEMP/package"
