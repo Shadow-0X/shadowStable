@@ -57,9 +57,9 @@ In Preferences, open **Local AI review**. Preview the summary and save it in a l
 
 </details>
 
-## Get started
+## Installation
 
-The app requires **a Mac with Apple Silicon and macOS 14 or later**. It has a local ad hoc signature and has not been notarized by Apple. macOS may block it. We recommend building from trusted source.
+Requires **a Mac with Apple Silicon and macOS 14 or later**. The download is signed ad hoc and has not been notarized by Apple. macOS may block the first launch. You can also build from trusted source using the steps below.
 
 **Downloads and updates**　Get the macOS archive from [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases/latest) or choose **Check for Updates** in the menu bar. Automatic checks are off by default and run at most once a day when enabled. GitHub sees your public IP. Settings and reports stay on your Mac.
 
@@ -79,7 +79,7 @@ After building, open `dist/shadowStable.app` in Finder.
 
 On a fresh install, monitoring is on and automatic force quit is off. The app does not import data from a separate directory used by an older version. Avoid copying old settings manually. **If existing settings in the same data directory enable automatic force quit, your rules can close selected apps as soon as shadowStable starts.** A missing, empty or unreadable target list in those settings does not authorize force quit for the default apps. Review and select your targets again.
 
-**To upgrade to 1.3.12 (20)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
+**To upgrade to 1.3.13 (21)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
 
 Use `--output-dir DIR` for a fresh output location. Add `--install` to also install at `/Applications/shadowStable.app`. The script refuses to overwrite either copy. Tests run offline by default. The independent flags `--device` and `--live` allow machine-specific checks and external probes respectively. See `./scripts/test.sh --help` for the separate login plist and child termination tests.
 

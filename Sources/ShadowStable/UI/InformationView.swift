@@ -223,7 +223,7 @@ struct UpgradeReview: View {
                     }
                     Divider()
                     Text(L10n.text("upgrade.continuity")).fixedSize(horizontal: false, vertical: true)
-                    Text(L10n.text("upgrade.signature")).foregroundStyle(Color.ssSecondary)
+                    Text(L10n.text("upgrade.install")).foregroundStyle(Color.ssSecondary)
                     Text(verbatim: release.filename).font(.callout.monospaced())
                     if let digest = release.digest {
                         Text(verbatim: "SHA-256  " + digest).font(.caption.monospaced()).textSelection(.enabled)

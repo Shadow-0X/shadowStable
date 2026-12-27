@@ -1143,11 +1143,11 @@
 "upgrade.delay" = "安裝前請儲存工作與設定，結束受控軟體並處理鎖定狀態。";
 "upgrade.detected" = "偵測到 {0} 項";
 "upgrade.failed" = "無法開啟下載連結。請返回檢查版本或查看更新記錄。";
+"upgrade.install" = "下載完成後，請手動安裝新版。";
 "upgrade.lock" = "風險鎖定";
 "upgrade.locked" = "已觸發";
 "upgrade.running" = "執行中的受控軟體";
 "upgrade.saved" = "已儲存";
 "upgrade.settings" = "設定儲存狀態";
-"upgrade.signature" = "本機簽署，未經 Apple 公證。瀏覽器下載後需手動安裝。";
 "upgrade.title" = "下載 {0} 前確認防護狀態";
 "upgrade.unsaved" = "尚未確認已儲存";

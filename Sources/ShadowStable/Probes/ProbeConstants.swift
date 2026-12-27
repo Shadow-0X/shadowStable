@@ -8,8 +8,8 @@ public enum ProbeConstants {
         return value.isEmpty ? fallback : value
     }
 
-    public static let appVersion = versionField("CFBundleShortVersionString", fallback: "1.3.12")
-    static let buildNumber = versionField("CFBundleVersion", fallback: "20")
+    public static let appVersion = versionField("CFBundleShortVersionString", fallback: "1.3.13")
+    static let buildNumber = versionField("CFBundleVersion", fallback: "21")
     static let diagnosticVersion = "\(appVersion) (\(buildNumber))"
 
     public static let userAgent =

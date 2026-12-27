@@ -1143,11 +1143,11 @@
 "upgrade.delay" = "Before installing, save your work and settings, quit protected apps and resolve any lock.";
 "upgrade.detected" = "{0} detected";
 "upgrade.failed" = "Could not open the download link. Check the version again or open the release notes.";
+"upgrade.install" = "Install the update manually after the download finishes.";
 "upgrade.lock" = "Risk lock";
 "upgrade.locked" = "Triggered";
 "upgrade.running" = "Running targets";
 "upgrade.saved" = "Saved";
 "upgrade.settings" = "Settings";
-"upgrade.signature" = "Locally signed, without Apple notarization. Download in your browser and install manually.";
 "upgrade.title" = "Review protection before downloading {0}";
 "upgrade.unsaved" = "Save not confirmed";
