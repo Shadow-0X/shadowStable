@@ -1,0 +1,67 @@
+# SwiftPM & Xcode
+.build/
+.swiftpm/
+Package.resolved
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+
+# Packaged artifacts
+dist/
+
+# macOS metadata
+.DS_Store
+._*
+*.swp
+*.swo
+*.app/
+*.dSYM/
+*.xcresult/
+*.dmg
+*.pkg
+*.zip
+downloads/
+
+# Local handoffs, diagnostics and application state
+/docs/design/
+handoff/
+handoffs/
+.handoff/
+*HANDOFF*
+*handoff*.md
+*交接*
+logs/
+*.log
+*.log.*
+*.crash
+*.ips
+*.trace/
+*.pcap*
+runtime/
+exports/
+history.json
+latest_report.json
+settings.json
+*.corrupt.*.json
+shadowStable*.csv
+shadowStable*.json
+com.shadowstable.app.plist
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+secrets/
+secrets.json
+credentials.json
+*.pem
+*.p8
+*.p12
+*.pfx
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.keychain*
+id_rsa
+id_ed25519

@@ -1,0 +1,527 @@
+import AppKit
+import Foundation
+import Observation
+
+/// Main-actor observable state coordinator for shadowStable.
+///
+/// Decoupled from concrete network probes via `QuickIPProbing` and `StabilityProbing`.
+/// Keeps zero background UI timers; updates passive telemetry strictly on events or on-demand.
+/// Split by responsibility across:
+/// - `AppViewModel.swift` (state, lifecycle, active/passive orchestration)
+/// - `AppViewModel+Guard.swift` (Kill-Switch guard, Launch Gate, timed pause, target CRUD)
+/// - `AppViewModel+Settings.swift` (baseline/country allowlists, serialized settings persistence)
+/// - `AppViewModel+History.swift` (history filtering, exports, diagnostic summary, clipboard/toast)
+@Observable
+@MainActor
+public final class AppViewModel {
+    // MARK: - Navigation & Feedback
+
+    public var selectedTab: AppTab = .overview
+    public var toastMessage: ToastMessage?
+    public var lastErrorMessage: String?
+
+    // MARK: - View Interaction State (kept on @Observable model for CommandLineTools compatibility)
+
+    public var expandedCheckIDs: Set<String> = []
+    public var showClearHistoryConfirmation: Bool = false
+    public var showManualKillConfirmation: Bool = false
+    public var editingHistoryEntry: IPHistoryEntry?
+    public var historyNoteDraft: String = ""
+    public var manualBaselineInput: String = ""
+    public var baselineInputError: String?
+    public var additionalBaselineInput: String = ""
+    public var allowedCountryInput: String = ""
+    public var allowlistInputError: String?
+    public var customGuardProcessInput: String = ""
+    public var customGuardDisplayNameInput: String = ""
+    public var guardInputError: String?
+
+    // MARK: - Anomaly Kill-Switch Guard Runtime State
+
+    public internal(set) var lastGuardAction: GuardActionRecord? {
+        didSet {
+            guard oldValue?.id != lastGuardAction?.id else { return }
+            guardObservationTask?.cancel()
+            guardObservationTask = nil
+            lastGuardObservation = nil
+        }
+    }
+    public internal(set) var lastGuardObservation: GuardObservation?
+    public internal(set) var guardTargetRunningPIDs: [UUID: [Int32]] = [:]
+    public internal(set) var runningUserApps: [GuardTargetApp] = []
+    // Each enabled rule owns its lock until recovery or explicit revocation.
+    internal struct TripReasons {
+        var baseline: String?
+        var risk: String?
+        var disconnect: String?
+        var reason: String? { risk ?? disconnect ?? baseline }
+    }
+    internal var tripReasons = TripReasons()
+    @ObservationIgnored internal var lastActionInstant: ContinuousClock.Instant?
+    @ObservationIgnored internal var pendingRiskDecisions = 0
+    public var isGuardTripped: Bool { tripReasons.reason != nil }
+    public var guardTripReason: String? { tripReasons.reason }
+    public internal(set) var guardTrippedAt: Date?
+    public var isGuardTrippedByBaselineOnly: Bool {
+        tripReasons.baseline != nil && tripReasons.risk == nil && tripReasons.disconnect == nil
+    }
+
+    // MARK: - Active Check & Latest Report State
+
+    public internal(set) var latestReport: StabilityReport?
+    public internal(set) var isChecking: Bool = false
+    public internal(set) var activeCheckTrigger: RecordTrigger?
+    public internal(set) var hasBootstrapped: Bool = false
+    public internal(set) var settingsLoadFailed: Bool = false
+    internal var settingsSaveFailed = false
+
+    // MARK: - History & Filtering State
+
+    public internal(set) var historyEntries: [IPHistoryEntry] = []
+    public var historyFilterMode: HistoryFilterMode = .all
+    public var historyBaselineMismatchOnly: Bool = false
+    public var historySearchText: String = ""
+
+    // MARK: - Settings & Passive Monitor Telemetry
+
+    public internal(set) var settings: AppSettings = .default
+    public internal(set) var launchAtLoginStatus: LaunchAtLoginManager.Status = .missing
+    public var launchAtLoginInstalled: Bool { launchAtLoginStatus == .matching }
+    public internal(set) var passiveStatus: PassiveMonitorStatus = PassiveMonitorStatus(
+        isRunning: false,
+        intervalMinutes: AppSettings.defaultCheckIntervalMinutes,
+        lastQuickCheckAt: nil,
+        lastQuickIP: nil,
+        lastQuickSource: nil,
+        lastQuickColo: nil,
+        lastEscalationAt: nil,
+        networkSatisfied: true
+    )
+
+    // MARK: - AppKit Integration Hook
+
+    public var onStatusBarNeedsUpdate: (@MainActor () -> Void)?
+
+    // MARK: - Dependencies
+
+    public let historyStore: HistoryStore
+    public let passiveMonitor: PassiveMonitor
+    public let launchAtLoginManager: LaunchAtLoginManager
+    public let notificationService: NotificationService
+    public let processGuard: ProcessGuardManager
+
+    internal let quickProbe: any QuickIPProbing
+    internal let stabilityProbe: any StabilityProbing
+
+    // MARK: - Internal Task & Coordination State
+
+    internal let appOpenGuardInterval: TimeInterval
+    internal let enableLaunchGateObserver: Bool
+    internal var lastAppOpenTriggerAt: Date?
+    internal var lastGuardNotificationAt: Date?
+    internal var activeCheckTask: Task<Void, Never>?
+    internal var toastDismissTask: Task<Void, Never>?
+    internal var guardStatusRefreshTask: Task<Void, Never>?
+    @ObservationIgnored internal var guardObservationTask: Task<Void, Never>?
+    @ObservationIgnored internal var guardHistoryTask: Task<Void, Never>?
+    @ObservationIgnored internal var pendingGuardHistory: [IPHistoryEntry] = []
+    internal var guardStatusScanTask: Task<Void, Never>?
+    internal var guardScanGeneration: UInt64 = 0
+    internal var guardPauseResumeTask: Task<Void, Never>?
+    internal var launchGateObserverToken: NSObjectProtocol?
+    internal var launchGateInFlightPIDs: Set<Int32> = []
+    internal let launchGateRevision = GuardRevision()
+    internal var isShuttingDown = false
+    internal var verifiedRevision: UInt64?
+    internal var verifiedReportID: UUID?
+    internal var monitorUpdateTask: Task<Void, Never>?
+    @ObservationIgnored internal var pendingGuardCheckRevision: UInt64?
+    internal var settingsSaveRevision: UInt64 = 0
+    internal var settingsSaveTask: Task<Bool, Never>?
+
+    public init(
+        quickProbe: any QuickIPProbing,
+        stabilityProbe: any StabilityProbing,
+        historyStore: HistoryStore = HistoryStore(),
+        passiveMonitor: PassiveMonitor? = nil,
+        launchAtLoginManager: LaunchAtLoginManager = LaunchAtLoginManager(),
+        notificationService: NotificationService = NotificationService(),
+        processGuard: ProcessGuardManager = ProcessGuardManager(),
+        appOpenGuardInterval: TimeInterval = 3.0,
+        enableLaunchGateObserver: Bool = true
+    ) {
+        self.quickProbe = quickProbe
+        self.stabilityProbe = stabilityProbe
+        self.historyStore = historyStore
+        self.passiveMonitor = passiveMonitor ?? PassiveMonitor(
+            quickProbe: quickProbe,
+            stabilityProbe: stabilityProbe,
+            historyStore: historyStore
+        )
+        self.launchAtLoginManager = launchAtLoginManager
+        self.notificationService = notificationService
+        self.processGuard = processGuard
+        self.appOpenGuardInterval = max(0, appOpenGuardInterval)
+        self.enableLaunchGateObserver = enableLaunchGateObserver
+    }
+
+    // MARK: - Derived Properties
+
+    public var currentIPv4: String? {
+        latestReport?.snapshot.ipv4
+            ?? passiveStatus.lastQuickIP
+            ?? historyEntries.first(where: { $0.ipv4 != nil })?.ipv4
+    }
+
+    /// Live baseline match check against current `settings` allowlist (primary + backups) and current IPv4.
+    public var liveMatchesBaseline: Bool? {
+        settings.matchesAllowedBaseline(ip: currentIPv4)
+    }
+
+    public var isGuardPaused: Bool {
+        settings.isGuardPaused()
+    }
+
+    public var activeGuardPausedUntil: Date? {
+        settings.activeGuardPausedUntil()
+    }
+
+    /// `true` when latest report is a pure offline disconnect (`ipv4 == nil` with zero leak/proxy failures),
+    /// auto-kill is enabled, and `killOnNetworkUnreachable` is off — drives the Overview clarification hint.
+    public var isPureOfflineWithoutKill: Bool {
+        guard let report = latestReport,
+              settings.autoKillOnAnomalyEnabled,
+              !settings.killOnNetworkUnreachable,
+              !settings.isGuardPaused() else {
+            return false
+        }
+        return GuardPolicyEvaluator.isPureOfflineDisconnect(report)
+    }
+
+    /// Whether manual emergency termination is authorized and available.
+    public var canExecuteManualEmergencyKill: Bool {
+        hasBootstrapped && !isShuttingDown && !settings.enabledGuardTargets.isEmpty
+    }
+
+    /// Launchable `.app` bundles among enabled guard targets (for menu bar safe-launch menu).
+    public var launchableGuardTargets: [GuardTargetApp] {
+        settings.enabledGuardTargets.filter { target in
+            guard let path = target.appBundlePath else { return false }
+            return path.lowercased().hasSuffix(".app") && FileManager.default.fileExists(atPath: path)
+        }
+    }
+
+    /// Whether safe-launch shortcuts are currently permitted (clean `.ready` verdict & not tripped).
+    public var canSafelyLaunchProtectedApps: Bool {
+        guard !isShuttingDown, !isChecking, !passiveMonitor.revision.isChecking, !isGuardTripped, let report = latestReport,
+              report.id == verifiedReportID, verifiedRevision == passiveMonitor.revision.current,
+              (-60...0).contains(report.timestamp.timeIntervalSinceNow),
+              report.overallVerdict == .ready else { return false }
+        return settings.allowsLaunch(ip: report.snapshot.ipv4, country: report.snapshot.countryCode)
+    }
+
+    public var totalRecordsCount: Int {
+        historyEntries.count
+    }
+
+    public var uniqueIPCount: Int {
+        Set(historyEntries.compactMap(\.ipv4)).count
+    }
+
+    public var ipChangeEventsCount: Int {
+        historyEntries.reduce(into: 0) { count, entry in
+            if entry.ipChangedFromPrevious {
+                count += 1
+            }
+        }
+    }
+
+    public var activeRecordsCount: Int {
+        historyEntries.reduce(into: 0) { count, entry in
+            if !entry.trigger.isPassive {
+                count += 1
+            }
+        }
+    }
+
+    public var passiveRecordsCount: Int {
+        historyEntries.count - activeRecordsCount
+    }
+
+    public var hasBaselineMismatchesInHistory: Bool {
+        historyEntries.contains { $0.matchesBaseline == false }
+    }
+
+    public var filteredHistoryEntries: [IPHistoryEntry] {
+        let query = historySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return historyEntries.filter { entry in
+            switch historyFilterMode {
+            case .all:
+                break
+            case .activeOnly:
+                if entry.trigger.isPassive { return false }
+            case .passiveOnly:
+                if !entry.trigger.isPassive { return false }
+            case .changedOnly:
+                if !entry.ipChangedFromPrevious { return false }
+            }
+
+            if historyBaselineMismatchOnly && entry.matchesBaseline != false {
+                return false
+            }
+
+            if !query.isEmpty && !entry.matches(searchQuery: query) {
+                return false
+            }
+
+            return true
+        }
+    }
+
+    public var hasActiveHistoryFilters: Bool {
+        historyFilterMode != .all
+            || historyBaselineMismatchOnly
+            || !historySearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public var dataDirectoryURL: URL {
+        historyStore.baseDirectory
+    }
+
+    // MARK: - Lifecycle
+
+    /// Loads persisted history/settings, reconciles LaunchAgent state, and starts PassiveMonitor.
+    public func bootstrap() async {
+        guard !hasBootstrapped, !isShuttingDown else { return }
+
+        let loaded = await historyStore.loadAll()
+        let settingsFailed = await historyStore.didSettingsFailToLoad()
+        let corruptionWarnings = await historyStore.consumeCorruptionWarnings()
+        guard !isShuttingDown, !hasBootstrapped else { return }
+        historyEntries = loaded.history
+        latestReport = loaded.latestReport
+        settingsLoadFailed = settingsFailed
+        var resolvedSettings = loaded.settings
+        if settingsFailed {
+            // Existing settings on disk could not be read or decoded; never authorize
+            // default targets automatically without explicit user confirmation.
+            resolvedSettings.guardTargetApps = []
+        }
+
+        launchAtLoginStatus = launchAtLoginManager.status
+        let settingsFileMissing = !FileManager.default.fileExists(atPath: historyStore.settingsFileURL.path)
+        var settingsNeedsSave = settingsFileMissing && !settingsFailed
+        if !settingsFailed, launchAtLoginStatus != .conflict, resolvedSettings.launchAtLogin != launchAtLoginInstalled {
+            resolvedSettings.launchAtLogin = launchAtLoginInstalled
+            settingsNeedsSave = true
+        }
+        // Automatically clear any expired timed pause left over from an earlier session.
+        if !settingsFailed, let pausedUntil = resolvedSettings.guardPausedUntil, pausedUntil <= Date() {
+            resolvedSettings.guardPausedUntil = nil
+            settingsNeedsSave = true
+        }
+        settings = resolvedSettings
+        scheduleGuardAutoResumeIfNeeded()
+        if enableLaunchGateObserver { installLaunchGateObserver() }
+        await passiveMonitor.connect(GuardMonitorHooks(
+            context: { [weak self] in
+                guard let self, !self.isShuttingDown else { return (.default, nil, false) }
+                return (self.settings, self.previousRecordedIP, self.needsCLIGate)
+            },
+            cliGate: { [weak self] stamp, origin in
+                await self?.enforceCLIGate(stamp: stamp, origin: origin)
+            },
+            anomaly: { [weak self] event, stamp, origin in
+                await self?.handleImmediateAnomaly(event, stamp: stamp, origin: origin)
+            },
+            recordAction: { [weak self] action, settings, previous in
+                self?.recordImmediateAction(action, settings: settings, previousIP: previous)
+            },
+            report: { [weak self] report, action, stamp, origin, confirmedAllowed, trip in
+                await self?.acceptReport(report, priorAction: action, stamp: stamp, origin: origin,
+                                         confirmedAllowed: confirmedAllowed, tripAtStart: trip)
+            },
+            failure: { [weak self] message in
+                self?.lastErrorMessage = message
+                self?.showToast(L10n.text("toast.passiveFailed", message), style: .error)
+            },
+            sampler: ProcessGuardManager.ActivitySampler(manager: processGuard)
+        ))
+        await passiveMonitor.setEventHandler { [weak self] event in
+            await self?.handlePassiveEvent(event)
+        }
+        guard !isShuttingDown else { return }
+        // Also runs on a quiet login launch, where no appOpen full check follows.
+        await passiveMonitor.configure(settings, checkImmediately: settings.guardEnabled)
+        guard !isShuttingDown else { return }
+        if settingsNeedsSave {
+            do {
+                try await historyStore.saveSettings(settings)
+            } catch {
+                settingsSaveFailed = true
+            }
+        }
+        if settings.notifyOnIPChange {
+            notificationService.requestAuthorizationIfNeeded()
+        } else {
+            notificationService.configureIfPossible()
+        }
+        passiveStatus = await passiveMonitor.currentStatus()
+        refreshGuardTargetsStatus()
+        hasBootstrapped = true
+        notifyStatusBar()
+
+        if let firstWarning = corruptionWarnings.first {
+            showToast(firstWarning, style: .warning)
+        } else if launchAtLoginStatus == .conflict {
+            showToast(L10n.text("login.conflict"), style: .warning)
+        }
+    }
+
+    /// Cleanly cancels active tasks and halts PassiveMonitor prior to application termination.
+    public func beginShutdown() {
+        isShuttingDown = true
+        showManualKillConfirmation = false
+        guardObservationTask?.cancel()
+        guardObservationTask = nil
+        passiveMonitor.revision.advance()
+        monitorUpdateTask?.cancel()
+        removeLaunchGateObserver()
+        notifyStatusBar()
+    }
+
+    public func shutdown() async {
+        beginShutdown()
+        activeCheckTask?.cancel()
+        activeCheckTask = nil
+        toastDismissTask?.cancel()
+        toastDismissTask = nil
+        guardStatusRefreshTask?.cancel()
+        guardStatusRefreshTask = nil
+        guardStatusScanTask?.cancel()
+        guardStatusScanTask = nil
+        guardPauseResumeTask?.cancel()
+        guardPauseResumeTask = nil
+        await passiveMonitor.stop()
+        await guardHistoryTask?.value
+        guardHistoryTask = nil
+        _ = await settingsSaveTask?.value
+        settingsSaveTask = nil
+    }
+
+    /// Refreshes lightweight passive monitor telemetry on demand (e.g. tab open / menu open).
+    public func refreshPassiveStatus(notifyStatusBar shouldNotifyStatusBar: Bool = true) async {
+        passiveStatus = await passiveMonitor.currentStatus()
+        if shouldNotifyStatusBar {
+            notifyStatusBar()
+        }
+    }
+
+    // MARK: - Active & Passive Checks
+
+    /// Triggers an active full verification & history recording (`appOpen` or `manualClick`).
+    /// Applies a ~3s duplicate-trigger guard for `appOpen` events.
+    public func triggerActiveCheck(_ trigger: RecordTrigger) {
+        triggerActiveCheck(trigger, launchConfirmation: nil)
+    }
+
+    internal func triggerActiveCheck(_ trigger: RecordTrigger, launchConfirmation: UInt64?) {
+        guard !isShuttingDown else { return }
+        if trigger == .appOpen {
+            let now = Date()
+            if isChecking {
+                return
+            }
+            if let last = lastAppOpenTriggerAt, now.timeIntervalSince(last) < appOpenGuardInterval {
+                return
+            }
+            lastAppOpenTriggerAt = now
+        } else if isChecking {
+            return
+        }
+
+        isChecking = true
+        activeCheckTrigger = trigger
+        lastErrorMessage = nil
+        notifyStatusBar()
+
+        activeCheckTask = Task { [weak self] in
+            guard let self else { return }
+            await self.executeActiveCheck(trigger: trigger, launchConfirmation: launchConfirmation)
+        }
+    }
+
+    internal var previousRecordedIP: String? {
+        historyEntries.first(where: { $0.ipv4 != nil })?.ipv4 ?? latestReport?.snapshot.ipv4
+    }
+
+    private func executeActiveCheck(trigger: RecordTrigger, launchConfirmation: UInt64?) async {
+        defer {
+            isChecking = false
+            activeCheckTrigger = nil
+            notifyStatusBar()
+        }
+        if !hasBootstrapped { await bootstrap() }
+        guard !Task.isCancelled, !isShuttingDown else { return }
+        let stamp = passiveMonitor.revision.current
+        if let launchConfirmation, launchConfirmation != stamp { return }
+        let trip = passiveMonitor.revision.tripSequence
+        let since = ContinuousClock.now - (trigger == .appOpen ? .seconds(appOpenGuardInterval) : .zero)
+        if settings.guardEnabled {
+            let review = await passiveMonitor.foregroundReview(stamp: stamp, since: since)
+            guard accepts(stamp) else { return }
+            if review.covered {
+                if launchConfirmation == stamp { passiveMonitor.revision.completeRecoveryReview(at: stamp) }
+                return
+            }
+        }
+        let checkSettings = settings
+        let context = FullCheckPolicyContext(settings: checkSettings, previousIP: previousRecordedIP,
+                                             guardRevision: stamp, tripSequence: trip)
+        let report = await stabilityProbe.runFullCheck(trigger: trigger, context: context)
+        guard accepts(stamp) else { return }
+        // A timer review can have started while the foreground probe was pending.
+        let review = await passiveMonitor.foregroundReview(stamp: stamp, since: since)
+        guard accepts(stamp) else { return }
+        if review.covered {
+            if launchConfirmation == stamp { passiveMonitor.revision.completeRecoveryReview(at: stamp) }
+            return
+        }
+        let action = await acceptReport(report, priorAction: nil, stamp: stamp,
+                                        confirmedAllowed: review.confirmedAllowed || launchConfirmation == stamp,
+                                        tripAtStart: trip)
+        guard accepts(stamp) else { return }
+        if launchConfirmation == stamp { passiveMonitor.revision.completeRecoveryReview(at: stamp) }
+        do {
+            let note = report.automaticDiagnosticNote(guardAction: action)
+            let (savedReport, _) = try await historyStore.recordReport(report, note: note)
+            let entries = await historyStore.getHistory()
+            guard accepts(stamp) else { return }
+            historyEntries = entries
+            latestReport = savedReport
+            lastErrorMessage = nil
+            await passiveMonitor.noteExternalFullCheck(ipv4: savedReport.snapshot.ipv4,
+                                                       colo: savedReport.snapshot.cloudflareColo,
+                                                       at: savedReport.timestamp)
+            guard accepts(stamp) else { return }
+            if action == nil && trigger == .manualClick {
+                showToast(L10n.text("toast.saved", savedReport.overallVerdict.shortLabel),
+                          style: savedReport.overallVerdict == .ready ? .success : .warning)
+            }
+        } catch {
+            if let action {
+                recordImmediateAction(action, settings: checkSettings, previousIP: context.previousIP)
+            }
+            guard accepts(stamp) else { return }
+            lastErrorMessage = error.localizedDescription
+            showToast(L10n.text("toast.recordFailed", error.localizedDescription), style: .error)
+        }
+        passiveStatus = await passiveMonitor.currentStatus()
+        if accepts(stamp) { refreshGuardTargetsStatus() }
+    }
+
+    internal func notifyStatusBar() {
+        onStatusBarNeedsUpdate?()
+    }
+}

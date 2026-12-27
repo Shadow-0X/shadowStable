@@ -1,0 +1,28 @@
+name: macOS checks
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check scripts
+        run: |
+          bash -n scripts/build_app.sh
+          bash -n scripts/test.sh
+          swiftc -swift-version 6 -typecheck scripts/generate_icon.swift
+          swiftc -swift-version 6 -typecheck scripts/publish_bundle.swift
+      - name: Run offline tests
+        run: ./scripts/test.sh --scratch-path "$RUNNER_TEMP/tests"
+      - name: Build and verify local ad hoc bundle
+        run: ./scripts/build_app.sh --output-dir "$RUNNER_TEMP/package"
