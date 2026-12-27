@@ -227,6 +227,7 @@
 "export.jsonDone" = "JSON экспортирован · Записей: {0}";
 "export.jsonError" = "Ошибка экспорта JSON ({0})";
 "export.jsonFiltered" = "Отобранных записей для экспорта: {0}. Стандартный JSON в UTF-8.";
+"export.privacy" = "Файл может содержать реальные IP-адреса и исходные заметки. Перед отправкой удалите конфиденциальные данные.";
 "export.jsonName" = "shadowStable_история_IP_{0}.json";
 
 "filter.active" = "Активные";

@@ -227,6 +227,7 @@
 "export.jsonDone" = "JSON exported · Entries: {0}";
 "export.jsonError" = "JSON export failed ({0})";
 "export.jsonFiltered" = "Filtered entries to export: {0}. Standard UTF-8 JSON.";
+"export.privacy" = "Exports may contain real IP addresses and notes as saved. Review and redact before sharing.";
 "export.jsonName" = "shadowStable_IP_history_{0}.json";
 
 "filter.active" = "Active";

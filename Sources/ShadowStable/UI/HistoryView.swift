@@ -439,8 +439,7 @@ struct HistoryView: View {
 
     private func openDetails(_ entry: IPHistoryEntry) {
         noteError.wrappedValue = nil
-        viewModel.historyNoteDraft = entry.displayNote ?? ""
-        viewModel.editingHistoryEntry = entry
+        viewModel.beginEditingNote(entry)
     }
 
     private func saveNote(for entry: IPHistoryEntry, note: String?) {
@@ -504,7 +503,7 @@ struct HistoryView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(L10n.text("history.note")).font(.headline)
-                TextField(L10n.text("history.noteHint"), text: $viewModel.historyNoteDraft, axis: .vertical)
+                TextField(L10n.text("history.noteHint"), text: $viewModel.visibleHistoryNote, axis: .vertical)
                     .lineLimit(2...4)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(L10n.text("history.note"))
@@ -520,7 +519,7 @@ struct HistoryView: View {
                 Button(L10n.text("action.cancel")) { viewModel.editingHistoryEntry = nil }
                     .keyboardShortcut(.cancelAction)
                 Button(L10n.text("action.save")) {
-                    if viewModel.historyNoteDraft == (entry.displayNote ?? "") {
+                    if viewModel.visibleHistoryNote == (entry.displayNote ?? "") {
                         viewModel.editingHistoryEntry = nil
                     } else {
                         saveNote(for: entry, note: viewModel.historyNoteDraft)

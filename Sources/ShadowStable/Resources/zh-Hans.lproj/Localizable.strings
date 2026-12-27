@@ -227,6 +227,7 @@
 "export.jsonDone" = "已导出 JSON（{0} 条）";
 "export.jsonError" = "导出 JSON 失败：{0}";
 "export.jsonFiltered" = "将导出当前筛选出的 {0} 条记录（标准 UTF-8 JSON）";
+"export.privacy" = "导出文件可能包含真实 IP 和原始备注。分享前请检查并脱敏。";
 "export.jsonName" = "shadowStable_IP历史_{0}.json";
 
 "filter.active" = "主动记录";

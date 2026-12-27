@@ -11,6 +11,16 @@ extension AppViewModel {
         historySearchText = ""
     }
 
+    func beginEditingNote(_ entry: IPHistoryEntry) {
+        historyNoteDraft = entry.note ?? ""
+        editingHistoryEntry = entry
+    }
+
+    var visibleHistoryNote: String {
+        get { L10n.serviceText(historyNoteDraft) }
+        set { historyNoteDraft = L10n.editingNote(historyNoteDraft, visibleText: newValue) }
+    }
+
     public func updateHistoryNote(entryID: UUID, note: String?) async throws {
         // A background check may have evicted the oldest row while its editor was open.
         guard try await historyStore.updateNote(for: entryID, note: note) != nil else {
@@ -85,13 +95,17 @@ extension AppViewModel {
         }
     }
 
+    static func historyExportMessage(scope: String, count: Int) -> String {
+        L10n.text(scope, count) + "\n" + L10n.text("export.privacy")
+    }
+
     public func exportHistoryCSV() {
         let rows = hasActiveHistoryFilters ? filteredHistoryEntries : historyEntries
         let panel = NSSavePanel()
         panel.title = L10n.text("export.csv")
-        panel.message = hasActiveHistoryFilters
-            ? L10n.text("export.csvFiltered", rows.count)
-            : L10n.text("export.csvAll", rows.count)
+        panel.message = Self.historyExportMessage(
+            scope: hasActiveHistoryFilters ? "export.csvFiltered" : "export.csvAll", count: rows.count
+        )
         panel.nameFieldStringValue = L10n.text("export.csvName", UIFormatters.fileTimestamp())
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.canCreateDirectories = true
@@ -112,9 +126,9 @@ extension AppViewModel {
         let rows = hasActiveHistoryFilters ? filteredHistoryEntries : historyEntries
         let panel = NSSavePanel()
         panel.title = L10n.text("export.json")
-        panel.message = hasActiveHistoryFilters
-            ? L10n.text("export.jsonFiltered", rows.count)
-            : L10n.text("export.jsonAll", rows.count)
+        panel.message = Self.historyExportMessage(
+            scope: hasActiveHistoryFilters ? "export.jsonFiltered" : "export.jsonAll", count: rows.count
+        )
         panel.nameFieldStringValue = L10n.text("export.jsonName", UIFormatters.fileTimestamp())
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true

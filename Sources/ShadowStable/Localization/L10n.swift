@@ -26,14 +26,61 @@ enum L10n {
     // Resolve these only for presentation. Matching and network requests use the original values.
     private static let providerName = String(ProbeConstants.claudeAPIHost.split(separator: ".")[1])
 
+    private static let serviceLabels: [(source: String, label: String)] = [
+        (ProbeConstants.claudeAPIHost, "Claude API"),
+        (ProbeConstants.claudeWebsiteHost, text("service.website")),
+        (ProbeConstants.claudeConsoleHost, text("service.console")),
+        (GuardTargetApp.claudeDesktopID, "Claude Desktop"),
+        (providerName, "Claude")
+    ]
+
     static func serviceText(_ text: String) -> String {
         guard text.range(of: providerName, options: .caseInsensitive) != nil else { return text }
-        return text
-            .replacingOccurrences(of: ProbeConstants.claudeAPIHost, with: "Claude API", options: .caseInsensitive)
-            .replacingOccurrences(of: ProbeConstants.claudeWebsiteHost, with: Self.text("service.website"), options: .caseInsensitive)
-            .replacingOccurrences(of: ProbeConstants.claudeConsoleHost, with: Self.text("service.console"), options: .caseInsensitive)
-            .replacingOccurrences(of: GuardTargetApp.claudeDesktopID, with: "Claude Desktop", options: .caseInsensitive)
-            .replacingOccurrences(of: providerName, with: "Claude", options: .caseInsensitive)
+        return serviceLabels.reduce(text) { value, pair in
+            value.replacingOccurrences(of: pair.source, with: pair.label, options: .caseInsensitive)
+        }
+    }
+
+    // Only the note editor needs source ranges. Match whole machine identifiers before the shorter name.
+    private static let noteNames = try! NSRegularExpression(
+        pattern: serviceLabels.map { NSRegularExpression.escapedPattern(for: $0.source) }.joined(separator: "|"),
+        options: .caseInsensitive
+    )
+
+    /// Apply one text-field edit while keeping the exact stored spelling of untouched service names.
+    static func editingNote(_ source: String, visibleText: String) -> String {
+        let previous = serviceText(source)
+        guard previous != source else { return visibleText }
+        guard previous != visibleText else { return source }
+
+        let before = previous.utf16.count
+        let after = visibleText.utf16.count
+        var prefix = zip(previous.utf16, visibleText.utf16).lazy.prefix { $0 == $1 }.count
+        var suffix = zip(previous.utf16.reversed(), visibleText.utf16.reversed()).lazy.prefix { $0 == $1 }.count
+        // A literal label and a stored name may look identical. Anchor the longer unchanged
+        // side first so deleting one occurrence cannot restore it over the other.
+        if prefix >= suffix {
+            suffix = min(suffix, after - prefix)
+        } else {
+            prefix = min(prefix, after - suffix)
+        }
+
+        let original = source as NSString
+        let result = NSMutableString(string: visibleText)
+        let matches = noteNames.matches(in: source, range: NSRange(location: 0, length: original.length))
+        var offset = before - original.length
+        for match in matches.reversed() {
+            let raw = original.substring(with: match.range)
+            let length = serviceText(raw).utf16.count
+            offset -= length - match.range.length
+            let start = match.range.location + offset
+            if start + length <= prefix {
+                result.replaceCharacters(in: NSRange(location: start, length: length), with: raw)
+            } else if start >= before - suffix {
+                result.replaceCharacters(in: NSRange(location: start + after - before, length: length), with: raw)
+            }
+        }
+        return result as String
     }
 
     // The standalone app contains its own lproj folders. Never initialize SwiftPM's

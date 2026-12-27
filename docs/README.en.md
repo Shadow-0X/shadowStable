@@ -79,7 +79,7 @@ After building, open `dist/shadowStable.app` in Finder.
 
 On a fresh install, monitoring is on and automatic force quit is off. The app does not import data from a separate directory used by an older version. Avoid copying old settings manually. **If existing settings in the same data directory enable automatic force quit, your rules can close selected apps as soon as shadowStable starts.** A missing, empty or unreadable target list in those settings does not authorize force quit for the default apps. Review and select your targets again.
 
-**To upgrade to 1.3.11 (19)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
+**To upgrade to 1.3.12 (20)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
 
 Use `--output-dir DIR` for a fresh output location. Add `--install` to also install at `/Applications/shadowStable.app`. The script refuses to overwrite either copy. Tests run offline by default. The independent flags `--device` and `--live` allow machine-specific checks and external probes respectively. See `./scripts/test.sh --help` for the separate login plist and child termination tests.
 
@@ -131,7 +131,7 @@ Open the relevant History entry to see a linked action. The Actions list also co
 - History, the latest report and settings live in `~/Library/Application Support/shadowStable/`. Clearing history also clears the latest report. Settings, baselines, backups of damaged files and previous exports remain. Monitoring can create new records. Optional launch at login uses a separate per-user LaunchAgent.
 - Local `receipts.json` holds reason codes, timings and counts for up to 100 actions. Clearing history clears the receipts. CSV, JSON and local AI exports exclude the separate receipt details. `updates.json` keeps update preferences, check times and version status independently of history.
 - By default, the app requests macOS notification permission on first launch. You can decline. Background IP change alerts require two known, different IPs. The **IP change and protection notifications** switch also controls automatic protection alerts. Manual force quits from the menu bar may trigger a separate notification. Previews may show full IPs, locations, app names and reasons for actions. Clearing history leaves system notifications in place.
-- CSV/JSON exports reflect the current filter and can include real IPs, timestamps and notes. History notes may automatically record app names, process counts and whether termination signals were sent. Manage exports and system logs separately. Review and redact before sharing. See [security reporting](../SECURITY.md).
+- CSV/JSON exports use the current filter and preserve notes as saved. Service names and addresses may differ from the labels on screen. Files may include real IP addresses and timestamps. History notes may automatically record app names, process counts and whether termination signals were sent. Manage exports and system logs separately. Review and redact before sharing. See [security reporting](../SECURITY.md).
 
 ## Source-available license
 

@@ -197,7 +197,7 @@
 "event.launched" = "檢測通過後已啟動：{0}";
 "event.menu" = "選單列一鍵強制結束";
 "event.noPath" = "該目標未關聯 .app 路徑，無法直接拉起";
-"event.none" = "目前沒有正在執行的受保護軟體（無需關閉）";
+"event.none" = "目前沒有正在執行的受保護軟體（無需強制結束）";
 "event.partial" = "已傳送 SIGKILL：{0} · 傳送失敗：{1}";
 "event.paused" = "已暫停熔斷守護 {0} 分鐘（至 {1} 自動恢復）";
 "event.quitManually" = "{0}SIGKILL 傳送失敗：{1}，請手動結束。";
@@ -205,7 +205,7 @@
 "event.relaunch" = "門禁在重新啟動後回應（{0}）";
 "event.removed" = "已從保護清單移除：{0}";
 "event.resumed" = "已恢復異常熔斷守護";
-"event.test" = "從受控軟體頁手動強制關閉";
+"event.test" = "從受控軟體頁手動強制結束";
 "event.unlock" = "已手動解除熔斷門禁鎖定";
 "event.unresolved" = "目前出口仍存在異常";
 
@@ -227,6 +227,7 @@
 "export.jsonDone" = "已匯出 JSON（{0} 條）";
 "export.jsonError" = "匯出 JSON 失敗：{0}";
 "export.jsonFiltered" = "將匯出目前篩選出的 {0} 條記錄（標準 UTF-8 JSON）";
+"export.privacy" = "匯出檔案可能包含真實 IP 與原始備註。分享前請檢查並移除敏感資料。";
 "export.jsonName" = "shadowStable_IP歷史_{0}.json";
 
 "filter.active" = "主動記錄";
@@ -308,7 +309,7 @@
 "guard.security" = "檢測到受限地區、DNS/ECS/IPv6/UDP 洩漏等高風險異常時強制結束。僅有代理衝突提醒不會觸發強制結束。";
 "guard.stopped" = "未執行";
 "guard.targets" = "強制結束軟體清單（已啟用 {0} / {1}）";
-"guard.test" = "強制關閉";
+"guard.test" = "強制結束";
 "guard.title" = "異常熔斷與強制結束";
 "guard.unlock" = "解除門禁鎖定";
 "guard.resetTitle" = "還原預設受控軟體？";
@@ -347,7 +348,7 @@
 "history.noResults" = "沒有符合目前篩選條件的記錄";
 "history.noResultsHint" = "可嘗試清除搜尋關鍵詞或切換篩選範圍。";
 "history.note" = "備注";
-"history.noteHint" = "輸入備注（例如：切換至美西節點 04）";
+"history.noteHint" = "輸入備註（例如：切換至美西節點 04）";
 "history.onlyMismatch" = "僅偏離基線";
 "history.pin" = "將 {0} 設為基線 IP";
 "history.reset" = "重設篩選";
@@ -556,7 +557,7 @@
 "overview.warns" = "{0} 項留意";
 
 "privacy.description" = "第三方檢測服務可見出口 IP 和請求內容。";
-"privacy.guard" = "僅監測時不會自動關閉應用程式。強制關閉可能遺失未儲存的內容。";
+"privacy.guard" = "僅監測時不會自動結束應用程式。強制結束可能導致未儲存的內容遺失。";
 "privacy.local" = "記錄與設定保存在本機。複製的摘要會隱藏 IPv4 的後兩段。";
 "privacy.path" = "本機資料儲存路徑";
 "privacy.readOnly" = "檢測不會修改網卡、DNS、代理、路由或鑰匙圈。";
@@ -769,7 +770,7 @@
 "target.added" = "已新增至異常熔斷保護：{0}";
 "target.alreadyAdded" = "「{0}」已在保護清單中";
 "target.defaults" = "已恢復預設保護清單（Claude + Claude Code CLI）";
-"target.denied" = "系統關鍵程序或本應用程式自身不可新增到關閉清單";
+"target.denied" = "無法將系統關鍵程序或本應用程式加入強制結束清單";
 "target.duplicate" = "該軟體已在保護清單中";
 "target.excluded" = "系統關鍵程序與本應用程式自身不可加入強制結束清單";
 "target.identity" = "目標應用程式身份已變化，請重新選擇應用程式";
@@ -954,7 +955,7 @@
 "ui.noRules" = "無可執行規則";
 "ui.noTargets" = "未啟用受控軟體";
 "ui.off" = "自動關閉已停用";
-"ui.offHint" = "仍可檢測網路。發生異常時不會自動強制關閉軟體。";
+"ui.offHint" = "仍可檢測網路。發生異常時不會自動強制結束受控軟體。";
 "ui.on" = "持續防護中";
 "ui.onHint" = "已啟用 {0} 個目標。觸發規則時會嘗試強制結束符合的程序。";
 "ui.pastFail" = "當時有風險";
@@ -1046,7 +1047,7 @@
 "ui.settings.snapshot" = "執行狀態取自上次重新整理";
 "ui.settings.stripe" = "日常模式（無需付款）";
 "ui.settings.targets" = "受控軟體";
-"ui.settings.test" = "關閉已啟用的目標";
+"ui.settings.test" = "強制結束已啟用的目標";
 "ui.settings.testHint" = "將向所有已啟用且符合條件的程序傳送終止訊號，未儲存的內容可能遺失。";
 "ui.settings.trusted" = "僅將你確認允許的出口 IPv4 設為基準。";
 "ui.settings.useObserved" = "將此偵測位址設為基準";
@@ -1061,13 +1062,13 @@
 "ui.targets" = "受控軟體";
 "ui.timeOfTrip" = "觸發時 {0}";
 "ui.triggers" = "觸發原因";
-"ui.tripHint" = "暫時無法從這裡啟動受控 App。門禁不會在 App 重新啟動時嘗試關閉。";
+"ui.tripHint" = "暫時無法從這裡啟動受控 App。門禁不會在 App 重新啟動時嘗試強制結束。";
 "ui.tripMode" = "持續監測 · 異常觸發";
 "ui.tripped" = "已觸發 · 門禁關閉";
 "ui.until" = "暫停期間不會自動關閉或處理重新啟動。將於 {0} 恢復。";
 "ui.viewRules" = "檢視規則";
 
-"about.detail" = "監測公用 IP 變化，依規則關閉已授權的應用程式。";
+"about.detail" = "監測公用 IP 變化，依規則強制結束已授權的應用程式。";
 "about.home" = "專案首頁";
 "about.issues" = "回報問題";
 "about.private" = "意見回報會公開。請先移除真實 IP、使用者名稱、路徑和敏感記錄。";
@@ -1106,7 +1107,7 @@
 "receipts.manual" = "手動強制結束";
 "receipts.noOrigin" = "此操作沒有檢測起點，未驗證是否結束。";
 "receipts.region" = "出口地區不在允許範圍內";
-"receipts.request" = "首次關閉要求";
+"receipts.request" = "首次強制結束要求";
 "receipts.scope" = "保留最近 {0} 次處置。僅計算已確認的結束時間。記錄只存於本機，不會隨歷史匯出。";
 "receipts.timing" = "耗時從檢測開始累計。確認時間以觀察到原程序結束為準。";
 "receipts.title" = "處置記錄";

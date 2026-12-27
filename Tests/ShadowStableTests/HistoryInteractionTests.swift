@@ -94,6 +94,80 @@ struct HistoryInteractionTests {
         await model.shutdown()
     }
 
+    @Test("Editing around service labels preserves the original text on disk and in CSV and JSON")
+    func editSavedServiceNames() async throws {
+        let model = try await fixture()
+        let row = try #require(model.historyEntries.first)
+        let host = ProbeConstants.claudeAPIHost.uppercased()
+        let raw = "📝 \(host) · 9 ms · \(ProbeConstants.claudeConsoleHost) · Claude API"
+        try await model.updateHistoryNote(entryID: row.id, note: raw)
+        let entry = try #require(model.historyEntries.first)
+        model.beginEditingNote(entry)
+        #expect(model.visibleHistoryNote == "📝 Claude API · 9 ms · \(L10n.text("service.console")) · Claude API")
+        #expect(model.historyNoteDraft == raw)
+
+        model.visibleHistoryNote = "早班 " + model.visibleHistoryNote
+        model.visibleHistoryNote = model.visibleHistoryNote.replacingOccurrences(of: "9 ms", with: "12 ms")
+        model.visibleHistoryNote += " ✅"
+        let expected = "早班 📝 \(host) · 12 ms · \(ProbeConstants.claudeConsoleHost) · Claude API ✅"
+        #expect(model.historyNoteDraft == expected)
+        try await model.updateHistoryNote(entryID: row.id, note: model.historyNoteDraft)
+        let store = HistoryStore(baseDirectory: model.historyStore.baseDirectory)
+        let saved = try #require(await store.getHistory().first)
+        #expect(saved.note == expected)
+        #expect(saved.displayNote?.contains(host) == false)
+        let csv = await store.exportCSV(entries: [saved])
+        #expect(String(decoding: csv, as: UTF8.self).hasSuffix("," + expected + "\r\n"))
+        let json = try await store.exportJSON()
+        let rows = try #require(JSONSerialization.jsonObject(with: json) as? [[String: Any]])
+        #expect(rows.first?["note"] as? String == expected)
+        await model.shutdown()
+    }
+
+    @Test("Editing a label changes only that occurrence and a new literal label stays literal")
+    func editServiceLabel() {
+        let host = ProbeConstants.claudeAPIHost
+        let original = "\(host) | Claude API | \(host.uppercased())"
+        let edited = L10n.editingNote(original, visibleText: "Service | Claude API | Claude API")
+        #expect(edited == "Service | Claude API | \(host.uppercased())")
+        #expect(L10n.editingNote(edited, visibleText: "Service | Claude API") == "Service | Claude API")
+        #expect(L10n.editingNote("\(host) | Claude API | end", visibleText: "Claude API | end") == "Claude API | end")
+        #expect(L10n.editingNote("start | \(host) | Claude API", visibleText: "start | Claude API") == "start | " + host)
+        #expect(L10n.editingNote(original, visibleText: "") == "")
+        #expect(L10n.editingNote(host, visibleText: "Claude API v2") == host + " v2")
+        #expect(L10n.editingNote(host, visibleText: "Claude CLI") == "Claude CLI")
+        #expect(L10n.editingNote("text", visibleText: "Claude API") == "Claude API")
+    }
+
+    @Test("Editing local notes around all supported service labels retains spelling and Unicode")
+    func preserveNoteFragments() {
+        let name = String(ProbeConstants.claudeAPIHost.split(separator: ".")[1])
+        for raw in [ProbeConstants.claudeAPIHost, ProbeConstants.claudeWebsiteHost,
+                    ProbeConstants.claudeConsoleHost, GuardTargetApp.claudeDesktopID, name.capitalized] {
+            let label = L10n.serviceText(raw)
+            let original = "👨‍👩‍👧‍👦 \(raw)\n\(raw) 🎯"
+            let visible = "👨‍👩‍👧‍👦 \(label)\n\(label) 🎯"
+            #expect(L10n.editingNote(original, visibleText: visible) == original)
+            #expect(L10n.editingNote(original, visibleText: "前缀 " + visible) == "前缀 " + original)
+            #expect(L10n.editingNote(original, visibleText: visible + " 日本語") == original + " 日本語")
+            #expect(L10n.editingNote(original, visibleText: "👨‍👩‍👧‍👦 \(label) — 東京 — \(label) 🎯") ==
+                    "👨‍👩‍👧‍👦 \(raw) — 東京 — \(raw) 🎯")
+        }
+    }
+
+    @Test("Both filtered and full exports disclose stored notes before the save panel is accepted")
+    func exportNotice() {
+        let warning = L10n.text("export.privacy")
+        for scope in ["export.csvAll", "export.csvFiltered", "export.jsonAll", "export.jsonFiltered"] {
+            let message = AppViewModel.historyExportMessage(scope: scope, count: 17)
+            #expect(message.contains("17") && message.hasSuffix(warning))
+        }
+        for language in L10n.Language.allCases {
+            let table = L10n.table(for: language)
+            #expect(table["export.privacy"]?.contains("IP") == true)
+        }
+    }
+
     @Test("Check alerts can be created without reports, retried after a failed write and reset",
           arguments: [false, true])
     func alertSaveRetry(overlap: Bool) async throws {
