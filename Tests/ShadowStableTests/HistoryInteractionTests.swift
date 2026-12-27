@@ -19,7 +19,7 @@ struct HistoryInteractionTests {
                                    notifyOnIPChange: false, guardTargetApps: [])
         try await store.saveSettings(settings)
         let saved = try await store.recordReport(StabilityReport(
-            timestamp: Date(timeIntervalSince1970: 1_700_000_000), trigger: .manualClick,
+            timestamp: Date(), trigger: .manualClick,
             snapshot: IPSnapshot(ipv4: "192.0.2.2"), checks: [], overallVerdict: .caution,
             summary: "fixture", baselineIP: settings.baselineIP, ipChangedFromPrevious: false,
             matchesBaseline: false, durationMs: 1

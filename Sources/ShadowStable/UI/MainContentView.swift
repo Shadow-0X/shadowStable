@@ -75,6 +75,9 @@ public struct MainContentView: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: viewModel.toastMessage)
         }
         .frame(minWidth: 780, minHeight: 540)
+        .sheet(item: $viewModel.informationSheet) { destination in
+            InformationView(viewModel: viewModel, destination: destination)
+        }
     }
 
     private var heading: some View {
@@ -118,6 +121,16 @@ public struct MainContentView: View {
             navigation(.targets)
             navigation(.rules)
             Spacer(minLength: 10)
+            if let version = viewModel.updates.reminder {
+                Button {
+                    viewModel.presentInformation(.available)
+                } label: {
+                    Label(L10n.text("updates.available", version), systemImage: "arrow.down.circle")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.ssAccent)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                }.buttonStyle(.plain)
+            }
             navigation(.settings)
             Divider().padding(.vertical, 7)
             Button { viewModel.selectedTab = .settings } label: {

@@ -72,6 +72,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
                 self?.requestTermination()
             }
         )
+        statusController.onInformation = { [weak self] in self?.presentInformation($0) }
         statusBarController = statusController
         viewModel.onStatusBarNeedsUpdate = { [weak statusController] in
             statusController?.refresh()
@@ -208,6 +209,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         // and transitioning to `.accessory` policy so no orphaned NSToolTipWindow lingers.
         closedWindow.contentView?.removeAllToolTips()
         closedWindow.delegate = nil
+        viewModel.informationSheet = nil
         closedWindow.contentViewController = nil
         mainWindow = nil
 
@@ -224,6 +226,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         // App Menu
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu(title: "shadowStable")
+        appMenu.addItem(withTitle: L10n.text("about.title"), action: #selector(handleAbout), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: L10n.text("updates.check"), action: #selector(handleUpdateCheck), keyEquivalent: "").target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(
             withTitle: L10n.text("check.record"),
             action: #selector(handleMenuManualCheck),
@@ -295,6 +300,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     // MARK: - Menu Actions
+
+    @objc private func handleAbout() { presentInformation(.about) }
+    @objc private func handleUpdateCheck() { presentInformation(.updates) }
+
+    private func presentInformation(_ sheet: InformationSheet) {
+        openMainWindow(triggerAppOpenCheck: false)
+        guard mainWindow?.attachedSheet == nil, viewModel.informationSheet == nil else { return }
+        viewModel.presentInformation(sheet)
+    }
 
     @objc private func handleMenuManualCheck() {
         viewModel.triggerActiveCheck(.manualClick)

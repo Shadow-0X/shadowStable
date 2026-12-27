@@ -8,7 +8,7 @@ Suppose you want **Claude Code** to use only the fixed public IP of your company
 
 ![Protection view showing the public IPv4 address, baseline comparison and 22 checks in five groups including Claude connectivity](images/overview-en.png)
 
-Protection shows your public IP, baseline comparison and 22 checks in five groups. The screenshots use sample data with protection enabled.
+Protection separates the current exit IP from the last full check. Expand **Protection status** to see background monitoring, automatic force quit, rules, targets, last successful quick check and login item status. Screenshots use synthetic data.
 
 > **Fresh installs start in monitoring mode.** Checks can contact third parties on first launch. Force quitting can lose unsaved work. An app may send traffic before it closes.
 
@@ -22,7 +22,7 @@ Protection shows your public IP, baseline comparison and 22 checks in five group
 2. **Select your apps.** In **Protected apps**, enable only the apps you authorize shadowStable to force quit. For Claude Code alone, keep the Claude desktop entry and switch it off.
 3. **Set the rule.** In **Guard rules**, enter the allowed IP addresses or regions and enable the mismatch rule. Save your work before turning on **Automatic force quit**.
 
-Open **Latest action** after a rule triggers. **Sending a termination signal does not confirm that a process exited.** Exit confirmation requires a background check that can track the same process.
+Open **Latest action** after a rule triggers, or choose **Actions** in History. **Signal delivery and confirmed exit are separate results.** Unconfirmed exits are labeled explicitly.
 
 ## Alerts, history and local AI
 
@@ -35,6 +35,8 @@ Manage on-screen alerts for all 22 checks in Preferences, or expand a group in P
 Ignore excludes only the selected status for that check from the menu bar icon and alert summary. You can expand ignored rows at any time. The icon turns green when monitoring is working normally and no other alerts remain. Green does not mean automatic force quit is enabled. IP changes, baseline mismatches and protection lockouts still trigger separate alerts. Raw counts, the overall verdict, history, notifications and protection decisions stay unchanged.
 
 A green circle with a check mark indicates monitoring with no pending alerts. With automatic protection active, a green shield indicates the same clear state.
+
+Blue indicates verification in progress. A gray shield means the IP is pending or the last reading expired. Locks and independent risk alerts take priority. The current IP follows the latest sample, even when an older full check finishes later. You can still choose an older address explicitly from History.
 
 <details>
 <summary>See alert settings, timing thresholds and a sample local AI summary</summary>
@@ -59,6 +61,10 @@ In Preferences, open **Local AI review**. Preview the summary and save it in a l
 
 The app requires **a Mac with Apple Silicon and macOS 14 or later**. It has a local ad hoc signature and has not been notarized by Apple. macOS may block it. We recommend building from trusted source.
 
+**Software Update** · Users on 1.3.9 need to upgrade manually from [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases). Starting with 1.3.10 (18), check for stable releases from the menu bar, Settings or About shadowStable. Automatic checks are off by default. If enabled, they run at most once a day. GitHub sees the source IP. Settings and reports stay on your Mac.
+
+Review the release notes, request a reminder tomorrow or skip a version. Before downloading, review running targets, locks, unsaved settings and the login item. Confirm to download in your browser. Save work, close protected apps and keep a backup before installing manually. Protection stops between quitting and relaunching.
+
 Building requires Swift 6. There are no third-party package dependencies.
 
 ```bash
@@ -73,7 +79,7 @@ After building, open `dist/shadowStable.app` in Finder. Before upgrading, save y
 
 On a fresh install, monitoring is on and automatic force quit is off. The app does not import data from a separate directory used by an older version. Avoid copying old settings manually. **If existing settings in the same data directory enable automatic force quit, your rules can close selected apps as soon as shadowStable starts.** A missing, empty or unreadable target list in those settings does not authorize force quit for the default apps. Review and select your targets again.
 
-**Before upgrading to 1.3.9 (17)**, choose **Quit** in the menu bar. Closing the window leaves the old copy running by default, so opening the new copy may just reactivate the old one. After launching the new copy, select **Copy redacted diagnostics** in Preferences and check the version line for `v1.3.9 (17)`.
+**To upgrade to 1.3.10 (18)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
 
 Use `--output-dir DIR` for a fresh output location. Add `--install` to also install at `/Applications/shadowStable.app`. The script refuses to overwrite either copy. Tests run offline by default. The independent flags `--device` and `--live` allow machine-specific checks and external probes respectively. See `./scripts/test.sh --help` for the separate login plist and child termination tests.
 
@@ -112,9 +118,9 @@ An unexpected page or an IPv6-only response alone does not trigger the outage ru
 
 **False positives can cost you unsaved work.** Split routing and inaccurate location data can trigger a rule. Matching helper processes under your account may also be terminated. The relaunch guard checks the identity of a GUI app after macOS reports its launch. With monitoring and the relaunch guard enabled, local scans also enforce high-risk and outage locks on selected command-line processes about once a second, even during a network probe. A mismatch-only lock still requires a network check. A process may send data before the guard responds.
 
-Exit verification requires a known start time for the background check and a way to track the same process. Elapsed times run from the start of the check to the risk decision, first termination signal and observed exit, excluding any wait before the check. Timings and exit confirmation for the latest action stay in memory only. Manual force quits and direct blocks when a GUI app launches report signal delivery only. Process exit remains unverified.
+Action records show the reason, decision, first quit request and exit confirmation. Elapsed times start when the check begins, excluding any earlier wait for a sample. Confirmation requires observing the original process instance exit. An unconfirmed exit has no elapsed time. Manual force quits and direct blocks at GUI app launch have no exit verification.
 
-If a background check detects the same egress deviation again during or after a full check and attempts another force quit, the app tries to save the signal result separately in History. It also tries to record any action taken if the full report cannot be saved. These entries leave the latest full report intact and do not confirm that the process exited. A direct relaunch interception alone does not create a separate history entry.
+Open the relevant History entry to see a linked action. The Actions list also covers interventions while a full check is pending or fails to save, direct launch blocks and manual force quits. Failed signals, untracked processes and interrupted observations cannot count as confirmed exits.
 
 </details>
 
@@ -123,6 +129,7 @@ If a background check detects the same egress deviation again during or after a 
 - The app reads network settings without changing DNS, proxies or routes. It sends no session telemetry. HTTPS requests compare public IPs, test reachability and query location and reputation. Providers see the source IP and may also receive an explicit IP to look up.
 - DNS queries, randomized subdomains and Google STUN requests can reveal resolver paths and UDP egress. Public resolver IPs, EDNS Client Subnet (ECS) addresses and a UDP address that differs from HTTPS may go to third-party location services. Providers may keep logs. See the [probe specification](../PROBE_SPEC.md).
 - History, the latest report and settings live in `~/Library/Application Support/shadowStable/`. Clearing history also clears the latest report. Settings, baselines, backups of damaged files and previous exports remain. Monitoring can create new records. Optional launch at login uses a separate per-user LaunchAgent.
+- Local `receipts.json` holds reason codes, timings and counts for up to 100 actions. Clearing history clears the receipts. CSV, JSON and local AI exports exclude the separate receipt details. `updates.json` keeps update preferences, check times and version status independently of history.
 - By default, the app requests macOS notification permission on first launch. You can decline. Background IP change alerts require two known, different IPs. The **IP change and protection notifications** switch also controls automatic protection alerts. Manual force quits from the menu bar may trigger a separate notification. Previews may show full IPs, locations, app names and reasons for actions. Clearing history leaves system notifications in place.
 - CSV/JSON exports reflect the current filter and can include real IPs, timestamps and notes. History notes may automatically record app names, process counts and whether termination signals were sent. Manage exports and system logs separately. Review and redact before sharing. See [security reporting](../SECURITY.md).
 

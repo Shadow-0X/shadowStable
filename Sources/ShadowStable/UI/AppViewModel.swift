@@ -5,7 +5,7 @@ import Observation
 /// Main-actor observable state coordinator for shadowStable.
 ///
 /// Decoupled from concrete network probes via `QuickIPProbing` and `StabilityProbing`.
-/// Keeps zero background UI timers; updates passive telemetry strictly on events or on-demand.
+/// No repeating UI timer. Refresh on events, on demand or when a displayed reading expires.
 /// Split by responsibility across:
 /// - `AppViewModel.swift` (state, lifecycle, active/passive orchestration)
 /// - `AppViewModel+Guard.swift` (Kill-Switch guard, Launch Gate, timed pause, target CRUD)
@@ -17,6 +17,8 @@ public final class AppViewModel {
     // MARK: - Navigation & Feedback
 
     public var selectedTab: AppTab = .overview
+    var informationSheet: InformationSheet?
+    let updates: SoftwareUpdates
     public var toastMessage: ToastMessage?
     public var lastErrorMessage: String?
 
@@ -68,16 +70,27 @@ public final class AppViewModel {
 
     // MARK: - Active Check & Latest Report State
 
-    public internal(set) var latestReport: StabilityReport?
+    @ObservationIgnored internal var restoredReportID: UUID?
+    internal var displayedEgress: EgressStatus = .waiting
+    @ObservationIgnored internal var expiryTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var expiredThrough: Date?
+    public internal(set) var latestReport: StabilityReport? {
+        didSet { scheduleEvidenceExpiry() }
+    }
     public internal(set) var isChecking: Bool = false
     public internal(set) var activeCheckTrigger: RecordTrigger?
     public internal(set) var hasBootstrapped: Bool = false
     public internal(set) var settingsLoadFailed: Bool = false
     internal var settingsSaveFailed = false
+    internal var settingsSavePending = false
 
     // MARK: - History & Filtering State
 
     public internal(set) var historyEntries: [IPHistoryEntry] = []
+    internal var guardReceipts: [GuardReceipt] = []
+    internal var receiptSaveFailed = false
+    @ObservationIgnored internal var pendingReceipts: [ReceiptChange] = []
+    @ObservationIgnored internal var receiptSaveTask: Task<Void, Never>?
     public var historyFilterMode: HistoryFilterMode = .all
     public var historyBaselineMismatchOnly: Bool = false
     public var historySearchText: String = ""
@@ -96,7 +109,16 @@ public final class AppViewModel {
         lastQuickColo: nil,
         lastEscalationAt: nil,
         networkSatisfied: true
-    )
+    ) {
+        didSet {
+            // A longer polling interval cannot revive an already expired sample.
+            if oldValue.isRunning && passiveStatus.isRunning && passiveStatus.intervalMinutes > oldValue.intervalMinutes {
+                let lifetime = PassiveMonitorStatus.freshnessWindow(minutes: oldValue.intervalMinutes)
+                expiredThrough = max(expiredThrough ?? .distantPast, Date().addingTimeInterval(-lifetime))
+            }
+            scheduleEvidenceExpiry()
+        }
+    }
 
     // MARK: - AppKit Integration Hook
 
@@ -153,6 +175,7 @@ public final class AppViewModel {
         self.quickProbe = quickProbe
         self.stabilityProbe = stabilityProbe
         self.historyStore = historyStore
+        self.updates = SoftwareUpdates(store: historyStore)
         self.passiveMonitor = passiveMonitor ?? PassiveMonitor(
             quickProbe: quickProbe,
             stabilityProbe: stabilityProbe,
@@ -167,11 +190,7 @@ public final class AppViewModel {
 
     // MARK: - Derived Properties
 
-    public var currentIPv4: String? {
-        latestReport?.snapshot.ipv4
-            ?? passiveStatus.lastQuickIP
-            ?? historyEntries.first(where: { $0.ipv4 != nil })?.ipv4
-    }
+    public var currentIPv4: String? { egress.reading?.ip }
 
     /// Live baseline match check against current `settings` allowlist (primary + backups) and current IPv4.
     public var liveMatchesBaseline: Bool? {
@@ -216,7 +235,7 @@ public final class AppViewModel {
         guard !isShuttingDown, !isChecking, !passiveMonitor.revision.isChecking, !isGuardTripped, let report = latestReport,
               report.id == verifiedReportID, verifiedRevision == passiveMonitor.revision.current,
               (-60...0).contains(report.timestamp.timeIntervalSinceNow),
-              report.overallVerdict == .ready else { return false }
+              currentIPv4 == report.snapshot.ipv4, report.overallVerdict == .ready else { return false }
         return settings.allowsLaunch(ip: report.snapshot.ipv4, country: report.snapshot.countryCode)
     }
 
@@ -296,10 +315,13 @@ public final class AppViewModel {
         guard !hasBootstrapped, !isShuttingDown else { return }
 
         let loaded = await historyStore.loadAll()
+        let receipts = await historyStore.guardReceipts()
         let settingsFailed = await historyStore.didSettingsFailToLoad()
         let corruptionWarnings = await historyStore.consumeCorruptionWarnings()
         guard !isShuttingDown, !hasBootstrapped else { return }
         historyEntries = loaded.history
+        guardReceipts = receipts
+        restoredReportID = loaded.latestReport?.id
         latestReport = loaded.latestReport
         settingsLoadFailed = settingsFailed
         var resolvedSettings = loaded.settings
@@ -346,6 +368,12 @@ public final class AppViewModel {
                 self?.lastErrorMessage = message
                 self?.showToast(L10n.text("toast.passiveFailed", message), style: .error)
             },
+            telemetryChanged: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isShuttingDown else { return }
+                    await self.refreshPassiveStatus()
+                }
+            },
             sampler: ProcessGuardManager.ActivitySampler(manager: processGuard)
         ))
         await passiveMonitor.setEventHandler { [weak self] event in
@@ -370,6 +398,9 @@ public final class AppViewModel {
         passiveStatus = await passiveMonitor.currentStatus()
         refreshGuardTargetsStatus()
         hasBootstrapped = true
+        updates.onChange = { [weak self] in self?.notifyStatusBar() }
+        await updates.activate()
+        guard !isShuttingDown else { return }
         notifyStatusBar()
 
         if let firstWarning = corruptionWarnings.first {
@@ -382,6 +413,9 @@ public final class AppViewModel {
     /// Cleanly cancels active tasks and halts PassiveMonitor prior to application termination.
     public func beginShutdown() {
         isShuttingDown = true
+        updates.stop()
+        expiryTask?.cancel()
+        expiryTask = nil
         showManualKillConfirmation = false
         guardObservationTask?.cancel()
         guardObservationTask = nil
@@ -406,13 +440,18 @@ public final class AppViewModel {
         await passiveMonitor.stop()
         await guardHistoryTask?.value
         guardHistoryTask = nil
+        await receiptSaveTask?.value
+        receiptSaveTask = nil
         _ = await settingsSaveTask?.value
         settingsSaveTask = nil
+        await updates.flush()
     }
 
     /// Refreshes lightweight passive monitor telemetry on demand (e.g. tab open / menu open).
     public func refreshPassiveStatus(notifyStatusBar shouldNotifyStatusBar: Bool = true) async {
-        passiveStatus = await passiveMonitor.currentStatus()
+        let status = await passiveMonitor.currentStatus()
+        guard !isShuttingDown, !Task.isCancelled else { return }
+        if passiveStatus != status { passiveStatus = status }
         if shouldNotifyStatusBar {
             notifyStatusBar()
         }
@@ -479,6 +518,7 @@ public final class AppViewModel {
         let checkSettings = settings
         let context = FullCheckPolicyContext(settings: checkSettings, previousIP: previousRecordedIP,
                                              guardRevision: stamp, tripSequence: trip)
+        let origin = GuardCheckStart(trigger)
         let report = await stabilityProbe.runFullCheck(trigger: trigger, context: context)
         guard accepts(stamp) else { return }
         // A timer review can have started while the foreground probe was pending.
@@ -488,23 +528,19 @@ public final class AppViewModel {
             if launchConfirmation == stamp { passiveMonitor.revision.completeRecoveryReview(at: stamp) }
             return
         }
-        let action = await acceptReport(report, priorAction: nil, stamp: stamp,
+        let action = await acceptReport(report, priorAction: nil, stamp: stamp, origin: origin,
                                         confirmedAllowed: review.confirmedAllowed || launchConfirmation == stamp,
                                         tripAtStart: trip)
         guard accepts(stamp) else { return }
         if launchConfirmation == stamp { passiveMonitor.revision.completeRecoveryReview(at: stamp) }
         do {
             let note = report.automaticDiagnosticNote(guardAction: action)
-            let (savedReport, _) = try await historyStore.recordReport(report, note: note)
+            let (savedReport, _) = try await historyStore.recordReport(report, note: note, guardActionID: action?.receiptID)
             let entries = await historyStore.getHistory()
             guard accepts(stamp) else { return }
             historyEntries = entries
             latestReport = savedReport
             lastErrorMessage = nil
-            await passiveMonitor.noteExternalFullCheck(ipv4: savedReport.snapshot.ipv4,
-                                                       colo: savedReport.snapshot.cloudflareColo,
-                                                       at: savedReport.timestamp)
-            guard accepts(stamp) else { return }
             if action == nil && trigger == .manualClick {
                 showToast(L10n.text("toast.saved", savedReport.overallVerdict.shortLabel),
                           style: savedReport.overallVerdict == .ready ? .success : .warning)
@@ -517,7 +553,7 @@ public final class AppViewModel {
             lastErrorMessage = error.localizedDescription
             showToast(L10n.text("toast.recordFailed", error.localizedDescription), style: .error)
         }
-        passiveStatus = await passiveMonitor.currentStatus()
+        passiveStatus = await passiveMonitor.currentStatus(afterFullCheck: true)
         if accepts(stamp) { refreshGuardTargetsStatus() }
     }
 

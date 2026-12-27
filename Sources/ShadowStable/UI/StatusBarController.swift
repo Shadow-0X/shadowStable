@@ -9,6 +9,8 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     private let viewModel: AppViewModel
     private let onOpenMainWindow: @MainActor () -> Void
     private let onQuitApp: @MainActor () -> Void
+    var onInformation: (@MainActor (InformationSheet) -> Void)?
+    private let updateItem = NSMenuItem(title: L10n.text("updates.check"), action: #selector(handleUpdate), keyEquivalent: "")
 
     enum StatusButtonVisualState: Equatable {
         case checking
@@ -135,6 +137,9 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(emergencyKillItem)
         menu.addItem(.separator())
         menu.addItem(openWindowItem)
+        updateItem.target = self
+        menu.addItem(updateItem)
+        menu.addItem(withTitle: L10n.text("about.title"), action: #selector(handleAbout), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(quitItem)
 
@@ -204,7 +209,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
             // Avoid calling back into `updateStatusButton()` while the menu is tracking.
             await self?.viewModel.refreshPassiveStatus(notifyStatusBar: false)
             guard !Task.isCancelled, let self else { return }
-            self.updateMenuItems(self.menuAlerts)
+            self.refresh()
         }
     }
 
@@ -268,19 +273,30 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     internal func currentButtonVisualState(_ alerts: MenuAlerts? = nil) -> StatusButtonVisualState {
         if viewModel.gateLocked { return .guardTripped }
         if viewModel.showsGuardLock { return .triggeredWithoutGate }
-        if viewModel.isChecking { return .checking }
-        let verdict = (alerts ?? menuAlerts).verdict
-        if let verdict, verdict != .ready { return .verdict(verdict) }
         let monitoring = viewModel.settings.passiveMonitoringEnabled && viewModel.passiveStatus.isRunning
-        if verdict == .ready && (viewModel.liveMatchesBaseline == false ||
-                                (monitoring && !viewModel.passiveStatus.networkSatisfied)) {
+        let report = viewModel.latestReport
+        let reading = viewModel.egress.reading
+        let verdict = (alerts ?? menuAlerts).verdict
+        // Never promote a restored report to live evidence. An unresolved risk
+        // from this session keeps priority over a refresh or failed sample.
+        let liveReport = report != nil && report?.id != viewModel.restoredReportID
+        if liveReport, verdict == .blocked { return .verdict(.blocked) }
+        if viewModel.recheckingEgress { return .checking }
+        if monitoring && !viewModel.passiveStatus.networkSatisfied { return .verdict(.caution) }
+        if let reading {
+            if let verdict, verdict != .ready { return .verdict(verdict) }
+            if viewModel.liveMatchesBaseline == false ||
+                report?.snapshot.ipv4.map({ $0 != reading.ip }) == true { return .verdict(.caution) }
+        } else if liveReport, verdict == .caution {
             return .verdict(.caution)
         }
         switch viewModel.guardPresentation {
-        case .off: return monitoring && verdict == .ready ? .monitorOnlyClear : .off
+        case .off:
+            guard monitoring, reading != nil || report != nil || viewModel.passiveStatus.lastQuickCheckAt != nil else { return .off }
+            return reading == nil ? .idle : .monitorOnlyClear
         case .paused: return .paused
         case .noRules, .noTargets, .onDemand: return .limited
-        case .monitoring: return verdict == .ready ? .verdict(.ready) : .idle
+        case .monitoring: return reading == nil ? .idle : .verdict(.ready)
         }
     }
 
@@ -328,13 +344,12 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
             if let warning = viewModel.guardPresentation.warning { parts.append(warning) }
         }
         parts.append(monitorTitle)
-        if viewModel.isChecking { parts.append(L10n.text("menu.checking")) }
+        parts.append(viewModel.egressLabel)
         if !viewModel.canSafelyLaunchProtectedApps { parts.append(L10n.text("ui.menu.unavailable")) }
         parts.append(reportTitle(alerts))
-        if let ip = viewModel.currentIPv4 {
-            let snapshot = viewModel.latestReport?.snapshot
-            let colo = snapshot?.ipv4 == ip ? (snapshot?.cloudflareColo.map { " (\($0))" } ?? "") : ""
-            parts.append(L10n.text("ui.menu.ip", ip, colo))
+        if let reading = viewModel.egress.reading {
+            let colo = reading.colo.map { " (\($0))" } ?? ""
+            parts.append(L10n.text("ui.menu.ip", reading.ip, colo))
         } else {
             parts.append(L10n.text("menu.unavailable"))
         }
@@ -363,7 +378,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         if lastButtonVisualState != visualState || button.image == nil {
             switch visualState {
             case .checking:
-                button.image = symbolImage("arrow.triangle.2.circlepath.circle", color: nil, pointSize: 15)
+                button.image = symbolImage("arrow.triangle.2.circlepath.circle", color: .systemBlue, pointSize: 15)
             case .guardTripped:
                 button.image = symbolImage("lock.shield.fill", color: .systemRed, pointSize: 15)
             case .triggeredWithoutGate:
@@ -379,7 +394,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
             case .verdict(let verdict):
                 button.image = symbolImage(verdict.symbolName, color: verdict.nsAccentColor, pointSize: 15)
             case .idle:
-                button.image = symbolImage("shield", color: nil, pointSize: 15)
+                button.image = symbolImage("shield", color: .systemGray, pointSize: 15)
             }
             lastButtonVisualState = visualState
         }
@@ -402,6 +417,13 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         let report = viewModel.latestReport
 
         updateProtectionItems()
+        let updates = viewModel.updates
+        updateItem.isEnabled = updates.ready
+        if let version = updates.reminder {
+            updateItem.title = L10n.text("updates.available", version)
+        } else {
+            updateItem.title = L10n.text(updates.checking ? "updates.checking" : "updates.check")
+        }
         unsavedItem.isHidden = !viewModel.settingsSaveFailed
         monitorItem.title = monitorTitle
         checkNowItem.title = viewModel.isChecking ? L10n.text("menu.busy") : L10n.text("check.record")
@@ -419,19 +441,20 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
             alertSummaryItem.isHidden = true
         }
 
-        // currentIPv4 may fall back to a quick check or a saved history entry.
-        if let ip = viewModel.currentIPv4 {
+        let reading = viewModel.egress.reading
+        ipItem.representedObject = reading?.ip
+        if let ip = reading?.ip {
             ipItem.title = L10n.text("ui.menu.copy", ip)
             ipItem.isEnabled = true
             ipItem.image = symbolImage("network", color: nil)
         } else {
-            ipItem.title = L10n.text("menu.unavailable")
+            ipItem.title = viewModel.egressLabel
             ipItem.isEnabled = false
             ipItem.image = symbolImage("network", color: .secondaryLabelColor)
         }
 
-        // Location / Colo / Trust Score detail
-        if let snapshot = report?.snapshot {
+        // Do not lend another address the location or trust of a historical report.
+        if let reading, let snapshot = report?.snapshot, !reading.isQuick, snapshot.ipv4 == reading.ip {
             var parts: [String] = []
             if !snapshot.formattedLocation.isEmpty {
                 parts.append(snapshot.formattedLocation)
@@ -452,7 +475,11 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
                 detailItem.title = parts.joined(separator: " · ")
             }
         } else {
-            detailItem.isHidden = true
+            detailItem.isHidden = reading == nil
+            if let reading {
+                detailItem.title = [viewModel.egressLabel, UIFormatters.shortTime(reading.at), reading.colo]
+                    .compactMap { $0 }.joined(separator: " · ")
+            }
         }
 
         // Baseline allowlist status
@@ -580,8 +607,13 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     // MARK: - Actions
 
+    @objc private func handleAbout() { onInformation?(.about) }
+    @objc private func handleUpdate() {
+        onInformation?(viewModel.updates.reminder == nil ? .updates : .available)
+    }
+
     @objc private func handleCopyIP() {
-        guard let ip = viewModel.currentIPv4 else { return }
+        guard let ip = ipItem.representedObject as? String, ip == viewModel.currentIPv4 else { return }
         viewModel.copyToClipboard(ip, label: L10n.text("common.egress"))
     }
 

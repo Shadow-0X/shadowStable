@@ -290,6 +290,7 @@ public final class DarwinProcessControlBackend: ProcessControlBackend, Sendable 
 
 /// Only these identities survive the sweep, and only until confirmation ends.
 struct GuardSignals: Sendable {
+    var firstAttempt: ContinuousClock.Instant?
     var firstAt: ContinuousClock.Instant?
     var instances: [(pid: Int32, start: UInt64)] = []
 }
@@ -440,6 +441,7 @@ public final class ProcessGuardManager: Sendable {
             }
             for match in matches where attemptedPIDs.insert(match.process.pid).inserted {
                 guard !Task.isCancelled, ifCurrent() else { break }
+                if signals.firstAttempt == nil { signals.firstAttempt = .now }
                 let success = backend.forceTerminate(match.process) { !Task.isCancelled && ifCurrent() }
                 if success {
                     if signals.firstAt == nil { signals.firstAt = .now }

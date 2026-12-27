@@ -42,6 +42,8 @@ exports/
 history.json
 latest_report.json
 settings.json
+receipts.json
+updates.json
 *.corrupt.*.json
 shadowStable*.csv
 shadowStable*.json

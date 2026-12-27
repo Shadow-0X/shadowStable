@@ -67,6 +67,7 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
     // MARK: - Internal Outcome Types (Shared with ProbeCheckBuilders.swift)
 
     internal struct TraceProbeOutcome: Sendable {
+        let observedAt = Date()
         let index: Int
         let target: ProbeConstants.TraceTarget
         let trace: CloudflareTrace?
@@ -300,6 +301,7 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
         return StabilityReport(
             id: UUID(),
             timestamp: report.timestamp,
+            egressObservedAt: report.egressObservedAt,
             trigger: trigger,
             snapshot: report.snapshot,
             checks: report.checks,
@@ -384,6 +386,7 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
         // Actual egress IPv4 MUST come from claude.ai/cdn-cgi/trace (or fallback trace), NEVER from /api/iprisk!
         let egressProbe = traceResults.first { $0.trace?.isIPv4 == true }
         let primaryEgressIPv4 = egressProbe?.trace?.ip
+        let egressObservedAt = egressProbe?.observedAt ?? Date()
         let matchingTraces = traceResults.compactMap(\.trace).filter { $0.ip == primaryEgressIPv4 }
 
         // =========================================================================
@@ -696,6 +699,7 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
 
         return StabilityReport(
             timestamp: Date(),
+            egressObservedAt: secondClaudeProbe?.trace?.isIPv4 == true ? secondClaudeProbe?.observedAt : egressObservedAt,
             trigger: trigger,
             snapshot: snapshot,
             checks: checks,

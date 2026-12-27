@@ -175,6 +175,14 @@ public struct PassiveMonitorStatus: Sendable, Equatable {
     public let lastQuickColo: String?
     public let lastEscalationAt: Date?
     public let networkSatisfied: Bool
+    public let lastSuccessfulQuickAt: Date?
+    public let routeChangedAt: Date?
+    public let isRechecking: Bool
+
+    // A full sampling interval, the timer's leeway and the probe budget.
+    static func freshnessWindow(minutes: Int) -> TimeInterval {
+        TimeInterval(minutes * 60 + min(60, minutes * 10) + 15)
+    }
 
     public init(
         isRunning: Bool,
@@ -184,7 +192,10 @@ public struct PassiveMonitorStatus: Sendable, Equatable {
         lastQuickSource: String?,
         lastQuickColo: String?,
         lastEscalationAt: Date?,
-        networkSatisfied: Bool
+        networkSatisfied: Bool,
+        lastSuccessfulQuickAt: Date? = nil,
+        routeChangedAt: Date? = nil,
+        isRechecking: Bool = false
     ) {
         self.isRunning = isRunning
         self.intervalMinutes = intervalMinutes
@@ -194,6 +205,9 @@ public struct PassiveMonitorStatus: Sendable, Equatable {
         self.lastQuickColo = lastQuickColo
         self.lastEscalationAt = lastEscalationAt
         self.networkSatisfied = networkSatisfied
+        self.lastSuccessfulQuickAt = lastSuccessfulQuickAt ?? (lastQuickIP == nil ? nil : lastQuickCheckAt)
+        self.routeChangedAt = routeChangedAt
+        self.isRechecking = isRechecking
     }
 }
 

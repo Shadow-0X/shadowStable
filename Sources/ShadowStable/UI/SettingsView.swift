@@ -19,6 +19,7 @@ struct SettingsView: View {
                     monitoring
                     alerts
                     runtime
+                    UpdateSettings(viewModel: viewModel)
                     privacy
                 default:
                     EmptyView()

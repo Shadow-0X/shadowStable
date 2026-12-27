@@ -63,6 +63,8 @@ public actor HistoryStore {
     public nonisolated let maxEntries: Int
 
     private var history: [IPHistoryEntry] = []
+    private var receipts: [GuardReceipt] = []
+    private var receiptsFile: URL { baseDirectory.appending(path: "receipts.json") }
     private var latestReport: StabilityReport?
     private var settings: AppSettings = .default
     private var settingsLoadFailed: Bool = false
@@ -107,6 +109,13 @@ public actor HistoryStore {
             history = Array(history.prefix(maxEntries))
         }
         latestReport = Self.readJSONOrBackupCorrupt(StabilityReport?.self, from: latestReportFileURL, warnings: &warnings) ?? nil
+        let saved = Self.readJSONOrBackupCorrupt([GuardReceipt].self, from: receiptsFile, warnings: &warnings) ?? []
+        var seen = Set<UUID>()
+        receipts = []
+        for receipt in saved where receipt.valid && seen.insert(receipt.id).inserted {
+            receipts.append(receipt)
+            if receipts.count == min(maxEntries, GuardReceipt.limit) { break }
+        }
         let settingsResult = Self.readSettingsOrBackupCorrupt(from: settingsFileURL, warnings: &warnings)
         settings = (settingsResult.settings ?? .default).sanitized
         settingsLoadFailed = settingsResult.failed
@@ -229,7 +238,8 @@ public actor HistoryStore {
     @discardableResult
     public func recordReport(
         _ report: StabilityReport,
-        note: String? = nil
+        note: String? = nil,
+        guardActionID: UUID? = nil
     ) throws -> (report: StabilityReport, entry: IPHistoryEntry) {
         ensureLoaded()
 
@@ -251,7 +261,8 @@ public actor HistoryStore {
         )
 
         let resolvedNote = note ?? normalizedReport.automaticDiagnosticNote()
-        let entry = normalizedReport.toHistoryEntry(note: resolvedNote)
+        var entry = normalizedReport.toHistoryEntry(note: resolvedNote)
+        entry.guardActionID = guardActionID
         try saveHistoryAndReport(inserting(entry), report: normalizedReport)
 
         return (normalizedReport, entry)
@@ -266,11 +277,12 @@ public actor HistoryStore {
     /// A guard receipt is a history event. Leave the latest full report intact.
     func appendGuardActions(_ entries: [IPHistoryEntry]) throws -> [IPHistoryEntry] {
         ensureLoaded()
+        func key(_ row: IPHistoryEntry) -> UUID { row.guardActionID ?? row.id }
         if entries.count == 1, let entry = entries.first {
-            if !history.contains(where: { $0.id == entry.id }) { try saveHistory(inserting(entry)) }
+            if !history.contains(where: { key($0) == key(entry) }) { try saveHistory(inserting(entry)) }
         } else {
-            var seen = Set(history.map(\.id))
-            let fresh = entries.filter { seen.insert($0.id).inserted }
+            var seen = Set(history.map(key))
+            let fresh = entries.filter { seen.insert(key($0)).inserted }
             if !fresh.isEmpty {
                 let merged = (fresh + history).sorted { $0.timestamp > $1.timestamp }
                 try saveHistory(Array(merged.prefix(maxEntries)))
@@ -296,16 +308,65 @@ public actor HistoryStore {
     /// Deletes a single entry by ID.
     public func deleteEntry(id: UUID) throws {
         ensureLoaded()
+        guard let row = history.first(where: { $0.id == id }) else { return }
         let updated = history.filter { $0.id != id }
-        guard updated.count != history.count else { return }
-        try saveHistory(updated)
+        if let actionID = row.guardActionID, !updated.contains(where: { $0.guardActionID == actionID }) {
+            try replacingReceipts(with: receipts.filter { $0.id != actionID }) { try saveHistory(updated) }
+        } else {
+            try saveHistory(updated)
+        }
     }
 
     /// Clears the timeline and latest report (including the previous-IP fallback).
     /// Settings, pinned baselines, prior exports and corruption backups are independent.
     public func clearHistory() throws {
         ensureLoaded()
-        try saveHistoryAndReport([], report: nil)
+        try replacingReceipts(with: []) { try saveHistoryAndReport([], report: nil) }
+    }
+
+    // Do not remove the user's timeline if its linked receipts cannot be
+    // cleared. Roll the receipts back if the timeline replacement fails.
+    private func replacingReceipts(with next: [GuardReceipt], writeHistory: () throws -> Void) throws {
+        let previous = receipts
+        try saveReceipts(next)
+        do {
+            try writeHistory()
+        } catch {
+            do { try saveReceipts(previous) }
+            catch { throw HistoryStoreError.writeFailed(L10n.text("storage.rollback")) }
+            throw error
+        }
+    }
+
+    func guardReceipts() -> [GuardReceipt] {
+        ensureLoaded()
+        return receipts
+    }
+
+    // Only a signal attempt creates an entry. A late confirmation cannot
+    // resurrect a cleared, deleted or evicted entry.
+    func applyReceipts(_ changes: [ReceiptChange]) throws -> [GuardReceipt] {
+        ensureLoaded()
+        var next = receipts
+        for change in changes {
+            switch change {
+            case .attempt(let receipt):
+                guard receipt.valid, !next.contains(where: { $0.id == receipt.id }) else { continue }
+                next.insert(receipt, at: next.firstIndex { $0.decisionAt <= receipt.decisionAt } ?? next.endIndex)
+                if next.count > min(maxEntries, GuardReceipt.limit) { next.removeLast() }
+            case .observation(let result):
+                guard let index = next.firstIndex(where: { $0.id == result.actionID }) else { continue }
+                next[index].finish(result)
+            }
+        }
+        try saveReceipts(next)
+        return receipts
+    }
+
+    private func saveReceipts(_ next: [GuardReceipt]) throws {
+        guard receipts != next else { return }
+        try writeJSON(next, to: receiptsFile)
+        receipts = next
     }
 
     // MARK: - Settings & Baseline Management
@@ -428,7 +489,11 @@ public actor HistoryStore {
     /// Exports history entries as pretty-printed, sorted-key UTF-8 JSON data.
     public func exportJSON(entries: [IPHistoryEntry]? = nil) throws -> Data {
         ensureLoaded()
-        let rows = entries ?? history
+        let rows = (entries ?? history).map { entry in
+            var row = entry
+            row.guardActionID = nil
+            return row
+        }
         return try Self.encodeJSON(rows)
     }
 
@@ -499,6 +564,23 @@ public actor HistoryStore {
         } catch {
             throw HistoryStoreError.invalidDirectory(L10n.text("storage.inaccessible"))
         }
+    }
+
+    // Keep update preferences and timestamps separate from guard authorizations.
+    // A missing or damaged file must never enable automatic GitHub requests.
+    private var updateFile: URL { baseDirectory.appending(path: "updates.json") }
+
+    func updatePreferences() -> UpdatePreferences {
+        guard let data = try? Data(contentsOf: updateFile), data.count <= 4096 else { return .init() }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        return (try? decoder.decode(UpdatePreferences.self, from: data)) ?? .init()
+    }
+
+    func saveUpdatePreferences(_ preferences: UpdatePreferences) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        try writeAtomicData(encoder.encode(preferences), to: updateFile)
     }
 
     private func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {

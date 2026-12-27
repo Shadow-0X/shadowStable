@@ -64,7 +64,8 @@ struct LocalizationTests {
             "history.editMenu", "menu.force", "menu.pause", "ui.history.clear",
             "ui.history.export", "ui.history.viewNote", "ui.menu.manage", "ui.pause",
             "ui.settings.addTarget", "ui.settings.edit", "ui.settings.force",
-            "ui.settings.manage", "ui.settings.pause"
+            "ui.settings.manage", "ui.settings.pause", "updates.check", "updates.later", "updates.skip",
+            "updates.download", "upgrade.browser", "about.title", "receipts.title"
         ]
         for language in L10n.Language.allCases {
             let table = L10n.table(for: language)

@@ -80,9 +80,9 @@ struct ReleaseDetailsTests {
             enableLaunchGateObserver: false
         )
         let summary = model.buildSanitizedDiagnosticSummary()
-        #expect(ProbeConstants.appVersion == "1.3.9")
-        #expect(ProbeConstants.buildNumber == "17")
-        #expect(ProbeConstants.diagnosticVersion == "1.3.9 (17)")
+        #expect(ProbeConstants.appVersion == "1.3.10")
+        #expect(ProbeConstants.buildNumber == "18")
+        #expect(ProbeConstants.diagnosticVersion == "1.3.10 (18)")
         #expect(summary.contains("v\(ProbeConstants.appVersion) (\(ProbeConstants.buildNumber))"))
         #expect(!summary.contains(directory.path))
         #expect(ProbeConstants.userAgent.hasSuffix("shadowStable/\(ProbeConstants.appVersion)"))

@@ -39,7 +39,9 @@ extension AppViewModel {
         switch guardPresentation {
         case .off: return "shield.slash"
         case .paused: return "pause.circle"
-        case .monitoring: return "checkmark.shield"
+        case .monitoring:
+            if recheckingEgress { return "arrow.triangle.2.circlepath" }
+            return currentIPv4 == nil ? "shield" : "checkmark.shield"
         default: return "exclamationmark.shield"
         }
     }
@@ -48,7 +50,9 @@ extension AppViewModel {
         if showsGuardLock { return .ssRisk }
         switch guardPresentation {
         case .off: return .ssSecondary
-        case .monitoring: return .ssOK
+        case .monitoring:
+            if recheckingEgress { return .ssAccent }
+            return currentIPv4 == nil ? .ssSecondary : .ssOK
         default: return .ssWarning
         }
     }
@@ -75,7 +79,7 @@ struct ProtectionHeader: View {
         switch state {
         case .off: return "power"
         case .paused: return "pause.fill"
-        case .monitoring: return "checkmark"
+        case .monitoring: return viewModel.currentIPv4 == nil ? "questionmark" : "checkmark"
         case .onDemand: return "waveform.path.ecg"
         default: return "exclamationmark"
         }
@@ -96,13 +100,13 @@ struct ProtectionHeader: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 9 : 12) {
+        VStack(alignment: .leading, spacing: compact ? 9 : 10) {
             HStack(spacing: 6) {
                 Image(systemName: viewModel.protectionIcon).foregroundStyle(viewModel.protectionColor)
                 Text(viewModel.showsGuardLock
                      ? state.trippedMenuWarning ?? L10n.text("ui.tripMode")
                      : L10n.text("ui.current"))
-                if viewModel.isChecking {
+                if viewModel.recheckingEgress {
                     Text("·")
                     Text(L10n.text("check.busy")).foregroundStyle(Color.ssAccent)
                 }
@@ -122,16 +126,16 @@ struct ProtectionHeader: View {
                     secondaryAction
                 }
             }
-            .padding(.top, compact ? 5 : 10)
+            .padding(.top, compact ? 5 : 7)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, compact ? 20 : 28)
+        .padding(.vertical, compact ? 17 : 21)
         .padding(.leading, inset)
         .padding(.trailing, compact ? 204 : 255)
-        .frame(maxWidth: .infinity, minHeight: compact ? 178 : 224, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: compact ? 172 : 196, alignment: .leading)
         .background(alignment: .trailing) {
             ShieldArtwork(symbol: symbol, alarm: viewModel.showsGuardLock,
-                          subdued: state != .monitoring, checking: viewModel.isChecking)
+                          subdued: state != .monitoring || viewModel.currentIPv4 == nil, checking: viewModel.recheckingEgress)
                 .frame(width: compact ? 298 : 384)
         }
         .clipped()

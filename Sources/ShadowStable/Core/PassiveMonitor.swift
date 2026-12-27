@@ -89,10 +89,10 @@ struct GuardCheckStart: Sendable {
 
     init?(_ trigger: RecordTrigger, at instant: ContinuousClock.Instant = .now) {
         switch trigger {
-        case .passiveNetworkChange, .passiveWake, .passiveIPChange:
+        case .passiveNetworkChange, .passiveWake, .passiveIPChange, .appOpen, .manualClick:
             self.trigger = trigger
             self.instant = instant
-        case .launchGate, .appOpen, .manualClick:
+        case .launchGate:
             return nil
         }
     }
@@ -109,6 +109,7 @@ struct GuardMonitorHooks: Sendable {
     let recordAction: @MainActor @Sendable (GuardActionRecord, AppSettings, String?) -> Void
     let report: @MainActor @Sendable (StabilityReport, GuardActionRecord?, UInt64, GuardCheckStart?, Bool, UInt64) async -> GuardActionRecord?
     let failure: @MainActor @Sendable (String) -> Void
+    let telemetryChanged: @Sendable () -> Void
     let sampler: ProcessGuardManager.ActivitySampler
 }
 
@@ -183,6 +184,10 @@ public actor PassiveMonitor {
     private var pendingPathLostTask: Task<Void, Never>?
     private var lastEscalatedCountryMismatchKey: String?
 
+    private var routeChangedAt: Date?
+    private var reviewingStamp: UInt64?
+    private var publishNextQuick = false
+    private var lastSuccessfulQuickAt: Date?
     private var lastQuickCheckAt: Date?
     private var lastQuickIP: String?
     private var lastQuickSource: String?
@@ -295,10 +300,22 @@ public actor PassiveMonitor {
         let stamp = revision.advance(routeChanged: trigger == .passiveNetworkChange || trigger == .passiveWake)
         let begun = revision.beginCheck(stamp)
         immediateStamp = stamp
+        reviewingStamp = stamp
+        if trigger == .passiveNetworkChange || trigger == .passiveWake {
+            routeChangedAt = Date()
+        }
         immediateTask = Task(priority: .userInitiated) { [weak self, revision] in
             defer { if begun { revision.endCheck(stamp) } }
             _ = await self?.runCheck(trigger: trigger, stamp: stamp, receivedAt: receivedAt)
+            await self?.finishReview(stamp)
         }
+        hooks?.telemetryChanged()
+    }
+
+    private func finishReview(_ stamp: UInt64) {
+        guard reviewingStamp == stamp else { return }
+        reviewingStamp = nil
+        hooks?.telemetryChanged()
     }
 
     /// Starts passive monitoring with an explicit polling interval in minutes.
@@ -309,6 +326,9 @@ public actor PassiveMonitor {
         }
 
         if isRunning { stop() }
+        // A new observer cannot vouch for the route during the unmonitored gap.
+        routeChangedAt = Date()
+        publishNextQuick = true
         self.intervalMinutes = sanitized
         self.isRunning = true
 
@@ -329,6 +349,8 @@ public actor PassiveMonitor {
         immediateTask?.cancel()
         immediateTask = nil
         immediateStamp = nil
+        reviewingStamp = nil
+        routeChangedAt = Date()
         samplingStamp = nil
         fullTask?.work.cancel()
         pendingDebounceTask?.cancel()
@@ -353,6 +375,7 @@ public actor PassiveMonitor {
         }
         if isRunning {
             if self.intervalMinutes != sanitized {
+                publishNextQuick = true
                 self.intervalMinutes = sanitized
                 startPeriodicTimer(intervalMinutes: sanitized)
             }
@@ -361,8 +384,20 @@ public actor PassiveMonitor {
         }
     }
 
-    public func currentStatus() -> PassiveMonitorStatus {
-        PassiveMonitorStatus(
+    // Removing the full report must not expose an older quick sample as current.
+    // This only clears presentation data, never the active guard decision.
+    func clearQuickHistory() -> PassiveMonitorStatus {
+        lastQuickCheckAt = nil
+        lastQuickIP = nil
+        lastQuickSource = nil
+        lastQuickColo = nil
+        lastSuccessfulQuickAt = nil
+        return currentStatus()
+    }
+
+    public func currentStatus(afterFullCheck: Bool = false) -> PassiveMonitorStatus {
+        if afterFullCheck { publishNextQuick = true }
+        return PassiveMonitorStatus(
             isRunning: isRunning,
             intervalMinutes: intervalMinutes,
             lastQuickCheckAt: lastQuickCheckAt,
@@ -370,20 +405,29 @@ public actor PassiveMonitor {
             lastQuickSource: lastQuickSource,
             lastQuickColo: lastQuickColo,
             lastEscalationAt: lastEscalationAt,
-            networkSatisfied: networkSatisfied
+            networkSatisfied: networkSatisfied,
+            lastSuccessfulQuickAt: lastSuccessfulQuickAt,
+            routeChangedAt: routeChangedAt,
+            isRechecking: reviewingStamp == revision.current || escalatingStamp == revision.current
         )
     }
 
-    /// Synchronizes passive telemetry after an external active check (`appOpen` / `manualClick`)
-    /// so overlapping passive checks avoid redundant full escalations for the same unchanged IP.
-    public func noteExternalFullCheck(ipv4: String?, colo: String? = nil, at date: Date = Date()) {
-        if let cleanIP = StabilityReport.normalizeIP(ipv4), lastQuickCheckAt.map({ $0 <= date }) ?? true {
-            lastQuickIP = cleanIP
-            if let colo {
-                lastQuickColo = colo
-            }
-            lastQuickCheckAt = date
-        }
+    // Publish transitions only. Identical samples stay on this actor until the
+    // UI needs their timestamp. Full checks never masquerade as quick checks.
+    private func recordQuick(_ result: QuickIPResult?, observedAt: Date) {
+        // The UI stops its expiry timer when a sample goes stale. An identical
+        // response after a long gap must be published to clear that state.
+        let expired = lastQuickCheckAt.map {
+            observedAt.timeIntervalSince($0) >= PassiveMonitorStatus.freshnessWindow(minutes: intervalMinutes)
+        } ?? true
+        let changed = publishNextQuick || expired || lastQuickIP != result?.ipv4
+        publishNextQuick = false
+        lastQuickCheckAt = observedAt
+        lastQuickIP = result?.ipv4
+        lastQuickSource = result?.source
+        lastQuickColo = result?.colo
+        if result != nil { lastSuccessfulQuickAt = observedAt }
+        if changed { hooks?.telemetryChanged() }
     }
 
     // MARK: - Trigger Execution
@@ -447,6 +491,7 @@ public actor PassiveMonitor {
         guard revision.accepts(stamp) else { return nil }
         let origin = GuardCheckStart(trigger, at: receivedAt ?? .now)
         let outcome = await quickProbe.fetchQuickIPOutcome(guardEnabled: guarding)
+        var observedAt = Date()
         let result = outcome.result
         guard revision.accepts(stamp) else { return nil }
         let (settings, previous) = await context()
@@ -477,16 +522,16 @@ public actor PassiveMonitor {
             stamp = superseded.next
             if superseded.carriesRecovery { replacesFullCheck = true }
         }
-        lastQuickCheckAt = Date()
         let eventDriven = (trigger != .passiveIPChange && !polling) || replacesFullCheck
         let checkOtherRisks = settings.guardEnabled && settings.killOnBlockedVerdict && eventDriven
         guard var effective = result, IPAddressValidator.isValidIPv4(effective.ipv4) else {
-            lastQuickIP = nil
             lastConfirmation = nil
             var action: GuardActionRecord?
             if outcome == .unreachable && settings.guardEnabled && settings.killOnNetworkUnreachable {
                 action = await reportOffline(.egressUnreachable, trigger: trigger, settings: settings, previous: previous, stamp: stamp, origin: origin)
             }
+            guard revision.accepts(stamp) else { return nil }
+            recordQuick(nil, observedAt: observedAt)
             // A newly IPv6-only or malformed response can still carry independent risk.
             // Check the transition once, without treating it as proof of an outage.
             let reviewInvalid = invalid && newSample && settings.guardEnabled && settings.killOnBlockedVerdict
@@ -540,6 +585,7 @@ public actor PassiveMonitor {
                 lastConfirmation = confirmation
                 if let second, IPAddressValidator.isValidIPv4(second.ipv4) {
                     effective = second
+                    observedAt = Date()
                     confirmedAllowed = settings.allowsLaunch(ip: second.ipv4, country: second.loc)
                     needsFullConfirmation = settings.matchesAllowedBaseline(ip: second.ipv4) != false
                         && countryMismatch && settings.matchesAllowedCountry(countryCode: second.loc) == nil
@@ -564,9 +610,7 @@ public actor PassiveMonitor {
             }
         }
 
-        lastQuickIP = effective.ipv4
-        lastQuickSource = effective.source
-        lastQuickColo = effective.colo
+        recordQuick(effective, observedAt: observedAt)
         let countryMismatch = settings.matchesAllowedCountry(countryCode: effective.loc) == false
         let countryKey = countryMismatch ? "\(effective.ipv4)|\(effective.loc ?? "")" : nil
         if !countryMismatch && effective.loc != nil { lastEscalatedCountryMismatchKey = nil }
@@ -616,6 +660,7 @@ public actor PassiveMonitor {
         guard revision.accepts(sample.stamp), escalatingStamp != sample.stamp else { return nil }
         samplingStamp = nil
         escalatingStamp = sample.stamp
+        hooks?.telemetryChanged()
         // Only timer work is coalesced. A path event, wake or launch still has
         // its own immediate full check even when an old probe will not return.
         guard sample.trigger == .passiveIPChange else { return await finishFull(sample) }
@@ -661,7 +706,12 @@ public actor PassiveMonitor {
         let stamp = sample.stamp
         let trigger = sample.trigger
         var action = sample.action
-        defer { if escalatingStamp == stamp { escalatingStamp = nil } }
+        defer {
+            if escalatingStamp == stamp {
+                escalatingStamp = nil
+                hooks?.telemetryChanged()
+            }
+        }
         if fullTask?.stamp != stamp || fullTask?.work.isCancelled != false {
             startFull(trigger: trigger, settings: sample.settings, previous: sample.previous, stamp: stamp)
         }
@@ -676,10 +726,11 @@ public actor PassiveMonitor {
             action = await hooks.report(report, action, stamp, sample.origin, sample.confirmedAllowed, pending.trip)
             guard revision.accepts(stamp) else { return nil }
         }
+        publishNextQuick = true
         completedFull = (stamp, .now, trigger == .passiveIPChange, sample.review)
         do {
             let note = report.automaticDiagnosticNote(guardAction: action)
-            let (saved, entry) = try await historyStore.recordReport(report, note: note)
+            let (saved, entry) = try await historyStore.recordReport(report, note: note, guardActionID: action?.receiptID)
             guard revision.accepts(stamp) else { return nil }
             lastEscalationAt = Date()
             lastEscalatedCountryMismatchKey = sample.countryKey
@@ -803,6 +854,9 @@ public actor PassiveMonitor {
             samplingStamp = nil
             pendingPollFull = nil
             let stamp = revision.advance(routeChanged: true)
+            routeChangedAt = Date()
+            reviewingStamp = nil
+            hooks?.telemetryChanged()
             pendingPathLostTask = Task { [weak self, pathLostDebounceSeconds] in
                 if pathLostDebounceSeconds > 0 {
                     try? await Task.sleep(for: .seconds(pathLostDebounceSeconds))

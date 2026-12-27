@@ -15,6 +15,7 @@ struct OverviewView: View {
                 VStack(spacing: 0) {
                     ProtectionHeader(viewModel: viewModel)
                     VStack(alignment: .leading, spacing: 0) {
+                        ProtectionHealth(viewModel: viewModel)
                         if showingSetup {
                             section { setupSteps }
                         }
@@ -230,7 +231,9 @@ struct OverviewView: View {
                     Text(L10n.text("ui.savedIP", ip)).textSelection(.enabled)
                     FlowLayout {
                         if settings.baselineIP != ip {
-                            Button(L10n.text("ui.pin", ip)) { viewModel.pinCurrentIPAsBaseline() }
+                            Button(L10n.text("ui.pin", ip)) {
+                                Task { await viewModel.pinCurrentIPAsBaseline(displayed: ip) }
+                            }.disabled(viewModel.recheckingEgress)
                         }
                         if settings.baselineIP != nil {
                             Button(L10n.text("baseline.clear")) { viewModel.clearBaselineIP() }
@@ -249,12 +252,7 @@ struct OverviewView: View {
     private var configuration: some View {
         let settings = viewModel.settings
         let targets = settings.enabledGuardTargets.map(\.displayName).joined(separator: L10n.text("list.separator"))
-        let rules = [
-            settings.killOnBaselineMismatch && (settings.hasBaselineIPs || settings.hasAllowedCountries)
-                ? L10n.text("ui.menu.mismatch") : nil,
-            settings.killOnBlockedVerdict ? L10n.text("ui.menu.risk") : nil,
-            settings.killOnNetworkUnreachable ? L10n.text("ui.menu.disconnect") : nil
-        ].compactMap { $0 }.joined(separator: L10n.text("list.separator"))
+        let rules = viewModel.effectiveRuleNames.joined(separator: L10n.text("list.separator"))
         return VStack(alignment: .leading, spacing: 10) {
             Text(L10n.text("ui.configuration")).font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.ssPrimary).accessibilityAddTraits(.isHeader)

@@ -18,12 +18,16 @@ extension AppViewModel {
 
     // MARK: - Baseline IP & Country Allowlist Management
 
-    public func pinCurrentIPAsBaseline() {
-        guard let ip = currentIPv4 else {
-            showToast(L10n.text("settings.noIP"), style: .warning)
-            return
+    // A route change can arrive between rendering the button and clicking it.
+    @discardableResult
+    func pinCurrentIPAsBaseline(displayed ip: String) async -> Bool {
+        let revision = passiveMonitor.revision.current
+        await refreshPassiveStatus()
+        guard accepts(revision), !recheckingEgress, currentIPv4 == ip else {
+            showToast(L10n.text("egress.changed"), style: .warning)
+            return false
         }
-        pinBaselineIP(ip)
+        return pinBaselineIP(ip)
     }
 
     @discardableResult
@@ -280,10 +284,14 @@ extension AppViewModel {
         let revision = settingsSaveRevision
         notifyStatusBar()
 
+        settingsSavePending = true
         let previousTask = settingsSaveTask
         settingsSaveTask = Task { [weak self] in
             _ = await previousTask?.value
             guard let self else { return false }
+            defer {
+                if self.settingsSaveRevision == revision { self.settingsSavePending = false }
+            }
             do {
                 // A queued pause/target edit may have captured an optimistic alert
                 // that subsequently failed to save. Apply only this edit to the stored rules.

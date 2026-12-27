@@ -48,19 +48,9 @@ struct SettingsBaselineCard: View {
         }
     }
 
-    // currentIPv4 can come from a full report, a quick check or an older history entry.
-    // Keep the observation time with the address, including when editing a new baseline.
     private var recordedAddress: String? {
-        guard let ip = viewModel.currentIPv4 else { return nil }
-        let timestamp: Date?
-        if let report = viewModel.latestReport, report.snapshot.ipv4 != nil {
-            timestamp = report.timestamp
-        } else if viewModel.passiveStatus.lastQuickIP != nil {
-            timestamp = viewModel.passiveStatus.lastQuickCheckAt
-        } else {
-            timestamp = viewModel.historyEntries.first(where: { $0.ipv4 != nil })?.timestamp
-        }
-        return L10n.text("ui.settings.observed", timestamp.map(UIFormatters.fullTimestamp) ?? L10n.text("common.unknown"), ip)
+        guard let value = viewModel.egress.reading else { return nil }
+        return L10n.text("ui.settings.observed", UIFormatters.fullTimestamp(value.at), value.ip)
     }
 
     private var baselineDescription: String {
@@ -86,17 +76,20 @@ struct SettingsBaselineCard: View {
                     .onSubmit { saveManualBaseline() }
                 if let error = viewModel.baselineInputError { SettingsIssue(message: error) }
             }
-            if let address = recordedAddress {
+            if let address = recordedAddress, let ip = viewModel.currentIPv4 {
                 Divider()
                 Text(address)
                     .monospacedDigit()
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(L10n.text("ui.settings.useObserved")) {
-                    viewModel.pinCurrentIPAsBaseline()
-                    editingBaseline.wrappedValue = false
+                    Task {
+                        if await viewModel.pinCurrentIPAsBaseline(displayed: ip) {
+                            editingBaseline.wrappedValue = false
+                        } else { viewModel.baselineInputError = L10n.text("egress.changed") }
+                    }
                 }
-                .disabled(viewModel.settings.baselineIP == viewModel.currentIPv4)
+                .disabled(viewModel.recheckingEgress || viewModel.settings.baselineIP == ip)
             }
             Divider()
             HStack {

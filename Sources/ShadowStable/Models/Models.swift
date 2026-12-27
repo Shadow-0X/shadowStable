@@ -302,6 +302,8 @@ public struct IPSnapshot: Codable, Sendable, Equatable, Hashable {
 
 /// Complete stability verification report for one check run.
 public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
+    /// A full check may spend several seconds on other probes after observing its IPv4.
+    public let egressObservedAt: Date?
     public let id: UUID
     public let timestamp: Date
     public let trigger: RecordTrigger
@@ -319,6 +321,7 @@ public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
     public init(
         id: UUID = UUID(),
         timestamp: Date = Date(),
+        egressObservedAt: Date? = nil,
         trigger: RecordTrigger,
         snapshot: IPSnapshot,
         checks: [CheckItemResult],
@@ -336,6 +339,7 @@ public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
         self.timestamp = timestamp
         self.trigger = trigger
         self.snapshot = snapshot
+        self.egressObservedAt = egressObservedAt
         self.checks = checks
         self.overallVerdict = overallVerdict
         self.summary = summary
@@ -353,6 +357,7 @@ public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id
         case timestamp
+        case egressObservedAt
         case trigger
         case snapshot
         case checks
@@ -372,6 +377,7 @@ public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
         let timestamp = try container.decode(Date.self, forKey: .timestamp)
         let trigger = try container.decode(RecordTrigger.self, forKey: .trigger)
         let snapshot = try container.decode(IPSnapshot.self, forKey: .snapshot)
+        let egressObservedAt = try container.decodeIfPresent(Date.self, forKey: .egressObservedAt)
         let checks = try container.decode([CheckItemResult].self, forKey: .checks)
         let overallVerdict = try container.decode(OverallVerdict.self, forKey: .overallVerdict)
         let summary = try container.decode(String.self, forKey: .summary)
@@ -384,6 +390,7 @@ public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
         self.init(
             id: id,
             timestamp: timestamp,
+            egressObservedAt: egressObservedAt,
             trigger: trigger,
             snapshot: snapshot,
             checks: checks,
@@ -530,6 +537,7 @@ public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
         return StabilityReport(
             id: id,
             timestamp: timestamp,
+            egressObservedAt: egressObservedAt,
             trigger: trigger,
             snapshot: snapshot,
             checks: checks,
@@ -571,6 +579,7 @@ public struct IPHistoryEntry: Codable, Sendable, Identifiable, Equatable, Hashab
     public let matchesBaseline: Bool?
     public let ipChangedFromPrevious: Bool
     public var note: String?
+    var guardActionID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -747,7 +756,7 @@ public struct GuardTargetApp: Codable, Sendable, Identifiable, Equatable, Hashab
     }
 }
 
-/// In-memory only. All times are cumulative from the same monotonic origin.
+/// Live exit observation. All times are cumulative from the same monotonic origin.
 /// A completed observation can still contain unconfirmed process exits.
 public struct GuardObservation: Sendable, Equatable {
     public let actionID: UUID
@@ -789,7 +798,7 @@ public struct GuardActionRecord: Codable, Sendable, Identifiable, Equatable, Has
     public let trigger: RecordTrigger
     public let detectedIP: String?
     public let baselineIP: String?
-    /// Legacy field for successful signal delivery. Exit confirmation is in-memory only.
+    /// Successful signal delivery only. Exit evidence belongs to the matching observation.
     public let terminatedApps: [TerminatedAppInfo]
     public let failedApps: [TerminatedAppInfo]
     public let checkedTargetsCount: Int

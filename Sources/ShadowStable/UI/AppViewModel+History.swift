@@ -27,8 +27,10 @@ extension AppViewModel {
     public func deleteHistoryEntry(id: UUID) {
         Task {
             do {
+                await receiptSaveTask?.value
                 try await historyStore.deleteEntry(id: id)
                 historyEntries = await historyStore.getHistory()
+                guardReceipts = await historyStore.guardReceipts()
                 showToast(L10n.text("toast.deleted"), style: .info)
             } catch {
                 showToast(L10n.text("toast.deleteFailed", error.localizedDescription), style: .error)
@@ -36,13 +38,41 @@ extension AppViewModel {
         }
     }
 
-    var canClearHistory: Bool { !historyEntries.isEmpty || latestReport != nil }
+    var canClearHistory: Bool { !historyEntries.isEmpty || latestReport != nil || !guardReceipts.isEmpty }
+
+    // Keep at most one active write and a bounded batch behind it. All I/O
+    // follows the signal sweep and is independent of the next guard decision.
+    func queueReceipt(_ change: ReceiptChange) {
+        let schedule = pendingReceipts.isEmpty
+        if pendingReceipts.count == GuardReceipt.limit * 2 { pendingReceipts.removeFirst() }
+        pendingReceipts.append(change)
+        guard schedule else { return }
+        let previous = receiptSaveTask
+        receiptSaveTask = Task(priority: .utility) { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            let batch = self.pendingReceipts
+            self.pendingReceipts.removeAll()
+            do {
+                self.guardReceipts = try await self.historyStore.applyReceipts(batch)
+                // A later observation can be a no-op after a failed attempt write.
+                // Keep the warning until an explicit clear.
+            } catch {
+                self.receiptSaveFailed = true
+                self.lastErrorMessage = error.localizedDescription
+            }
+        }
+    }
 
     public func clearAllHistory() async {
         do {
             // Complete queued action records before clearing so they cannot reappear afterwards.
             await guardHistoryTask?.value
+            await receiptSaveTask?.value
             try await historyStore.clearHistory()
+            passiveStatus = await passiveMonitor.clearQuickHistory()
+            guardReceipts = await historyStore.guardReceipts()
+            receiptSaveFailed = false
             let state = await historyStore.loadAll()
             historyEntries = state.history
             latestReport = state.latestReport

@@ -19,6 +19,7 @@ extension AppViewModel {
     }
 
     private func enforce(reason: String, trigger: RecordTrigger, ip: String?, stamp: UInt64,
+                         cause: GuardReceipt.Reason,
                          origin: GuardCheckStart? = nil,
                          launchedProcess: RunningProcessSnapshot? = nil,
                          lockedCLIOnly: Bool = false) async -> GuardActionRecord? {
@@ -34,6 +35,7 @@ extension AppViewModel {
         }
         defer { if newDecision { pendingRiskDecisions -= 1 } }
         let decision = ContinuousClock.now
+        let decisionAt = Date()
         let revision = passiveMonitor.revision
         let gate = launchGateRevision
         let gateStamp = gate.current
@@ -60,6 +62,10 @@ extension AppViewModel {
         let current = isLaunch ? (acceptsLaunch(since: stamp) && gate.accepts(gateStamp)) : accepts(stamp)
         if !isShuttingDown, current || signals.firstAt != nil,
            !record.terminatedApps.isEmpty || !record.failedApps.isEmpty {
+            if let receipt = GuardReceipt(record: record, reason: cause, signals: signals,
+                                          origin: origin, decision: decision, at: decisionAt) {
+                queueReceipt(.attempt(receipt))
+            }
             if lastActionInstant.map({ $0 <= decision }) ?? true {
                 lastActionInstant = decision
                 lastGuardAction = record
@@ -90,7 +96,7 @@ extension AppViewModel {
     internal func enforceCLIGate(stamp: UInt64, origin: GuardCheckStart?) async {
         guard needsCLIGate, acceptsLaunch(since: stamp), let reason = guardTripReason else { return }
         _ = await enforce(reason: L10n.text("event.relaunch", reason), trigger: .launchGate,
-                          ip: nil, stamp: stamp, origin: origin, lockedCLIOnly: true)
+                          ip: nil, stamp: stamp, cause: .relaunch, origin: origin, lockedCLIOnly: true)
     }
 
     private func observeExits(_ record: GuardActionRecord, signals: GuardSignals,
@@ -108,6 +114,7 @@ extension AppViewModel {
                   !Task.isCancelled, let self, !self.isShuttingDown,
                   self.lastGuardAction?.id == result.actionID else { return }
             self.lastGuardObservation = result
+            self.queueReceipt(.observation(result))
             self.guardObservationTask = nil
         }
     }
@@ -116,20 +123,24 @@ extension AppViewModel {
                                          origin: GuardCheckStart? = nil) async -> GuardActionRecord? {
         guard accepts(stamp), settings.guardEnabled else { return nil }
         let baselineOnly: Bool
+        let cause: GuardReceipt.Reason
         switch event.kind {
         case .baselineMismatch(let ip, _):
             guard settings.killOnBaselineMismatch, settings.matchesAllowedBaseline(ip: ip) == false else { return nil }
             baselineOnly = true
+            cause = .address
         case .countryNotAllowed(let country, _, _):
             guard settings.killOnBaselineMismatch, settings.matchesAllowedCountry(countryCode: country) == false else { return nil }
             baselineOnly = true
+            cause = .region
         case .egressUnreachable, .networkPathLost:
             guard settings.killOnNetworkUnreachable else { return nil }
             baselineOnly = false
+            cause = event.kind == .networkPathLost ? .pathLost : .disconnect
         }
         let reason = event.kind.reasonDescription
         guard let record = await enforce(reason: reason, trigger: event.trigger, ip: event.detectedIP,
-                                         stamp: stamp, origin: origin),
+                                         stamp: stamp, cause: cause, origin: origin),
               accepts(stamp) else { return nil }
         recordTrip(baselineOnly ? TripReasons(baseline: reason) : TripReasons(disconnect: reason),
                    at: event.timestamp)
@@ -143,11 +154,13 @@ extension AppViewModel {
         var details = [L10n.text("ui.receipt.title"), record.reason]
         if !record.terminatedApps.isEmpty { details.append(L10n.text("note.closed", record.terminatedSummary)) }
         if !record.failedApps.isEmpty { details.append(L10n.text("note.failed", record.failedSummary)) }
-        let entry = IPHistoryEntry(id: record.id, timestamp: record.timestamp, trigger: record.trigger,
+        // Keep the exported timeline ID independent of the private action ID.
+        var entry = IPHistoryEntry(timestamp: record.timestamp, trigger: record.trigger,
             ipv4: record.detectedIP, verdict: .blocked, baselineIP: record.baselineIP,
             matchesBaseline: settings.matchesAllowedBaseline(ip: record.detectedIP),
             ipChangedFromPrevious: StabilityReport.computeIPChange(currentIP: record.detectedIP, previousIP: previousIP),
             note: details.joined(separator: " · "))
+        entry.guardActionID = record.id
 
         // One active write and one waiting batch, capped at the history retention
         // limit. Clear and shutdown can await the current tail without an open-ended drain.
@@ -184,8 +197,11 @@ extension AppViewModel {
         let trip = TripReasons(baseline: reasons.baseline, risk: reasons.risk, disconnect: reasons.disconnect)
         var action = priorAction
         if action == nil, settings.guardEnabled, let reason = reasons.baseline ?? reasons.risk ?? reasons.disconnect {
+            let cause: GuardReceipt.Reason = if reasons.baseline != nil {
+                settings.matchesAllowedBaseline(ip: reasons.detectedIP) == false ? .address : .region
+            } else { reasons.risk == nil ? .disconnect : .risk }
             action = await enforce(reason: reason, trigger: report.trigger, ip: reasons.detectedIP,
-                                   stamp: stamp, origin: origin)
+                                   stamp: stamp, cause: cause, origin: origin)
         }
         guard accepts(stamp) else { return nil }
         latestReport = report
@@ -343,7 +359,7 @@ extension AppViewModel {
 
         let reason = L10n.text("event.relaunch", guardTripReason ?? L10n.text("event.unresolved"))
         guard let record = await enforce(reason: reason, trigger: .launchGate, ip: checkedIP,
-                                         stamp: stamp, launchedProcess: instance),
+                                         stamp: stamp, cause: .relaunch, launchedProcess: instance),
               acceptsLaunch(since: stamp), record.terminatedApps.contains(where: { $0.pid == pid }) else { return false }
         if settings.notifyOnIPChange && record.failedApps.isEmpty {
             notificationService.postLaunchGateBlockedNotification(targetName: target.displayName, reason: reason)
@@ -620,13 +636,19 @@ extension AppViewModel {
             notifyStatusBar()
             return
         }
-        let record = processGuard.forceQuitTargets(
+        let decision = ContinuousClock.now
+        let decisionAt = Date()
+        let (record, signals) = processGuard.sendSignals(
             confirmed.targets,
             reason: fromMenuBar ? L10n.text("event.menu") : L10n.text("event.test"),
             trigger: .manualClick,
             detectedIP: currentIPv4,
-            baselineIP: settings.baselineIP
+            baselineIP: settings.baselineIP, launchedProcess: nil, ifCurrent: { true }
         )
+        if let receipt = GuardReceipt(record: record, reason: .manual, signals: signals,
+                                      origin: nil, decision: decision, at: decisionAt) {
+            queueReceipt(.attempt(receipt))
+        }
         refreshGuardTargetsStatus()
         scheduleFollowUpGuardStatusRefresh()
 

@@ -5,6 +5,7 @@ struct HistoryView: View {
     @Environment(\.workbenchInset) private var workbenchInset
     @Environment(\.workbenchPreview) private var workbenchPreview
     private var showingStatistics = State(initialValue: false)
+    private var showingReceipts = State(initialValue: false)
     private var savingNote = State(initialValue: false)
     private var noteError = State<String?>(initialValue: nil)
     @FocusState private var searching: Bool
@@ -14,6 +15,7 @@ struct HistoryView: View {
         VStack(alignment: .leading, spacing: workbenchInset < 25 ? 10 : 14) {
             summary(visibleCount: entries.count)
             filters
+            if viewModel.receiptSaveFailed { SettingsIssue(message: L10n.text("receipts.failed")) }
             records(entries)
             footer(visibleCount: entries.count)
         }
@@ -32,7 +34,11 @@ struct HistoryView: View {
             }
         } message: {
             let total = viewModel.totalRecordsCount
-            Text(L10n.text("history.filtered", entries.count, total) + "\n" + L10n.text("history.warning", total))
+            Text(L10n.text("history.filtered", entries.count, total) + "\n" + L10n.text("history.warning", total)
+                 + (viewModel.guardReceipts.isEmpty ? "" : "\n" + L10n.text("receipts.clear")))
+        }
+        .sheet(isPresented: showingReceipts.projectedValue) {
+            ReceiptHistory(viewModel: viewModel) { showingReceipts.wrappedValue = false }
         }
         .sheet(item: $viewModel.editingHistoryEntry) { entry in
             detailSheet(entry)
@@ -67,6 +73,12 @@ struct HistoryView: View {
                 .frame(width: 340)
             }
             Spacer(minLength: 0)
+            if !viewModel.guardReceipts.isEmpty {
+                Button { showingReceipts.wrappedValue = true } label: {
+                    Label(L10n.text("receipts.title"), systemImage: "clock.arrow.circlepath")
+                }
+                .controlSize(.large).fixedSize()
+            }
             Menu {
                 Text(L10n.text("ui.history.exportScope", visibleCount))
                 Divider()
@@ -310,6 +322,9 @@ struct HistoryView: View {
                     }
                     .foregroundStyle(verdictColor(entry.verdict))
                     if let risk = entry.riskLabel { Text(risk) }
+                    if receipt(for: entry) != nil {
+                        Text(L10n.text("ui.receipt.title")).foregroundStyle(Color.ssAccent)
+                    }
                 }
                 .column(width * 0.19)
                 .help([result, entry.riskLabel].compactMap { $0 }.joined(separator: " · "))
@@ -438,6 +453,11 @@ struct HistoryView: View {
         }
     }
 
+    private func receipt(for entry: IPHistoryEntry) -> GuardReceipt? {
+        guard let id = entry.guardActionID else { return nil }
+        return viewModel.guardReceipts.first { $0.id == id }
+    }
+
     private func detailSheet(_ entry: IPHistoryEntry) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(L10n.text("ui.history.details"))
@@ -447,6 +467,10 @@ struct HistoryView: View {
                 .foregroundStyle(Color.ssSecondary)
                 .monospacedDigit()
             ScrollView {
+                if let receipt = receipt(for: entry) {
+                    ReceiptDetails(receipt: receipt)
+                    Divider()
+                }
                 Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 9) {
                     detailRow(L10n.text("ui.history.result"), verdict(entry))
                     if let risk = entry.riskLabel { detailRow(L10n.text("ui.history.riskLabel"), risk) }

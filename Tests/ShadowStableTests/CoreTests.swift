@@ -7,14 +7,14 @@ import os
 
 // MARK: - Test Mocks
 
-private func desktopProcess(_ pid: Int32, start: UInt64 = 1) -> RunningProcessSnapshot {
+func desktopProcess(_ pid: Int32, start: UInt64 = 1) -> RunningProcessSnapshot {
     RunningProcessSnapshot(pid: pid, parentPID: 1, uid: 501,
                            executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
                            bundleIdentifier: "com.anthropic.claudefordesktop",
                            appBundlePath: "/Applications/Claude.app", startTimeMicros: start)
 }
 
-private final class FakeProcesses: ProcessControlBackend {
+final class FakeProcesses: ProcessControlBackend {
     let currentPID: Int32 = 9000
     let currentUID: UInt32 = 501
     private struct State {
@@ -171,7 +171,7 @@ private struct HeldConfirmation: QuickIPProbing {
 }
 
 @MainActor
-private func eventually(_ condition: @MainActor () async -> Bool) async -> Bool {
+func eventually(_ condition: @MainActor () async -> Bool) async -> Bool {
     let end = ContinuousClock.now + .seconds(2)
     while ContinuousClock.now < end {
         if await condition() { return true }
@@ -181,7 +181,7 @@ private func eventually(_ condition: @MainActor () async -> Bool) async -> Bool 
 }
 
 @MainActor
-private func testViewModel(dir: URL, settings: AppSettings?,
+func testViewModel(dir: URL, settings: AppSettings?,
                            quick: any QuickIPProbing, full: any StabilityProbing,
                            backend: any ProcessControlBackend, recordedIP: String? = nil,
                            timerIntervalOverrideSeconds: TimeInterval? = nil,
@@ -199,7 +199,7 @@ private func testViewModel(dir: URL, settings: AppSettings?,
     return vm
 }
 
-private actor MockQuickIPProbe: QuickIPProbing {
+actor MockQuickIPProbe: QuickIPProbing {
     private var nextResults: [QuickIPResult?]
     private var nextClaudeConfirmResults: [QuickIPResult?]?
     private var fallbackResult: QuickIPResult?
@@ -241,7 +241,7 @@ private actor MockQuickIPProbe: QuickIPProbing {
     }
 }
 
-private actor MockStabilityProbe: StabilityProbing {
+actor MockStabilityProbe: StabilityProbing {
     struct Call: Sendable, Equatable {
         let trigger: RecordTrigger
         let baselineIP: String?
@@ -320,7 +320,7 @@ private actor EventRecorder {
 
 // MARK: - Helpers
 
-private func withTempDirectory(isolation: isolated (any Actor)? = #isolation, _ body: (URL) async throws -> Void) async throws {
+func withTempDirectory(isolation: isolated (any Actor)? = #isolation, _ body: (URL) async throws -> Void) async throws {
     let dir = FileManager.default.temporaryDirectory
         .appendingPathComponent("ShadowStableTests-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -328,7 +328,7 @@ private func withTempDirectory(isolation: isolated (any Actor)? = #isolation, _ 
     try await body(dir)
 }
 
-private func makeReport(
+func makeReport(
     ipv4: String?,
     trigger: RecordTrigger = .manualClick,
     verdict: OverallVerdict = .ready,
@@ -2114,6 +2114,9 @@ struct CoreTests {
         let button = NSButton()
         button.toolTip = "stale tooltip should be cleared"
 
+        #expect(controller.currentButtonVisualState() == .off)
+        #expect(vm.currentIPv4 == nil)
+        vm.latestReport = makeReport(ipv4: "198.51.100.181", trigger: .manualClick, verdict: .caution)
         controller.applyStatusButtonAppearance(to: button)
         #expect(button.toolTip == nil)
         let firstImage = button.image
@@ -2915,7 +2918,10 @@ extension CoreTests {
             let action = try #require(vm.lastGuardAction)
             let rows = await vm.historyStore.getHistory()
             #expect(await vm.historyStore.getLatestReport() == nil)
-            #expect(rows.map(\.id) == [action.id])
+            #expect(rows.count == 1 && rows.first?.guardActionID == action.id)
+            #expect(rows.first?.id != action.id)
+            let exported = String(decoding: try await vm.historyStore.exportJSON(), as: UTF8.self)
+            #expect(!exported.contains(action.id.uuidString))
             #expect(rows.first?.note?.contains(L10n.text("note.failed", action.failedSummary)) == true)
             await vm.shutdown()
         }
@@ -2949,7 +2955,10 @@ extension CoreTests {
             let rows = await vm.historyStore.getHistory()
             if leak {
                 let action = try #require(vm.lastGuardAction)
-                #expect(rows.map(\.id) == [action.id])
+                #expect(rows.count == 1 && rows.first?.guardActionID == action.id)
+                #expect(rows.first?.id != action.id)
+                let exported = String(decoding: try await vm.historyStore.exportJSON(), as: UTF8.self)
+                #expect(!exported.contains(action.id.uuidString))
                 #expect(rows.first?.trigger == .manualClick)
                 #expect(rows.first?.note?.contains(L10n.text("note.closed", action.terminatedSummary)) == true)
             } else {
@@ -2963,6 +2972,19 @@ extension CoreTests {
           arguments: [true, false], [true, false])
     @MainActor
     func overlappingStartup(_ approved: Bool, _ after: Bool) async throws {
+        // Only the startup check is held. Manual recovery must observe the
+        // route again, with a new report identity and a fresh sample time.
+        struct StartupProbe: StabilityProbing {
+            let initial: HeldFullProbe
+            let recovery: MockStabilityProbe
+
+            func runFullCheck(trigger: RecordTrigger, baselineIP: String?, previousIP: String?) async -> StabilityReport {
+                if trigger == .manualClick {
+                    return await recovery.runFullCheck(trigger: trigger, baselineIP: baselineIP, previousIP: previousIP)
+                }
+                return await initial.runFullCheck(trigger: trigger, baselineIP: baselineIP, previousIP: previousIP)
+            }
+        }
         try await withTempDirectory { dir in
             let a = QuickIPResult(ipv4: "192.0.2.11", loc: "US", source: "direct")
             let b = QuickIPResult(ipv4: "203.0.113.44", loc: "US", source: "other")
@@ -2973,7 +2995,8 @@ extension CoreTests {
             let vm = try await testViewModel(dir: dir, settings: AppSettings(baselineIP: a.ipv4,
                 notifyOnIPChange: false, autoKillOnAnomalyEnabled: true, killOnBlockedVerdict: false,
                 confirmBaselineMismatchBeforeKill: true),
-                quick: quick, full: HeldFullProbe(gate: gate, report: report), backend: backend)
+                quick: quick, full: StartupProbe(initial: HeldFullProbe(gate: gate, report: report),
+                                                recovery: MockStabilityProbe(nextIPv4: a.ipv4)), backend: backend)
             #expect(await eventually { await gate.count == 1 })
             if !after { vm.triggerActiveCheck(.appOpen) }
             await gate.open()
@@ -2988,6 +3011,7 @@ extension CoreTests {
                 vm.triggerActiveCheck(.manualClick)
                 await vm.activeCheckTask?.value
                 #expect(!vm.isGuardTripped && vm.canSafelyLaunchProtectedApps)
+                #expect(vm.latestReport?.id != report.id && vm.currentIPv4 == a.ipv4)
             }
             await vm.shutdown()
         }
@@ -4654,9 +4678,11 @@ extension CoreTests {
             #expect(await full.calls == 1)
             #expect(await reopened.getLatestReport()?.id == (state == "failedReport" ? nil : report.id))
             #expect(rows.count == (state == "idle" ? 1 : 2))
-            #expect(rows.filter { $0.id == firstID }.count == (state == "failedReport" ? 1 : 0))
+            #expect(rows.filter { $0.guardActionID == firstID && $0.id != report.id }.count == (state == "failedReport" ? 1 : 0))
+            #expect(!rows.contains { $0.id == firstID })
             if state != "idle" {
-                let receipt = try #require(rows.first { $0.id == vm.lastGuardAction?.id })
+                let receipt = try #require(rows.first { $0.guardActionID == vm.lastGuardAction?.id })
+                #expect(receipt.id != receipt.guardActionID)
                 #expect(receipt.ipv4 == drift && receipt.matchesBaseline == false && receipt.baselineIP == baseline)
                 #expect(receipt.verdict == .blocked && receipt.trigger == .passiveIPChange)
                 let description = L10n.text(state == "failedSend" ? "note.failed" : "note.closed", "Claude Code (CLI)")
@@ -4713,7 +4739,8 @@ extension CoreTests {
             #expect(vm.pendingGuardHistory.isEmpty)
             let rows = await HistoryStore(baseDirectory: dir).getHistory()
             let expectedIDs = clear ? [] : records.suffix(3).reversed().map(\.id)
-            #expect(rows.map(\.id) == expectedIDs)
+            #expect(rows.compactMap(\.guardActionID) == expectedIDs)
+            #expect(rows.count == expectedIDs.count && rows.allSatisfy { $0.id != $0.guardActionID })
             if !clear {
                 let newest = try #require(rows.first)
                 let deduplicated = try await store.appendGuardActions([newest, newest])
