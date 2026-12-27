@@ -22,6 +22,20 @@ enum L10n {
         }
     }
 
+    // Saved reports can contain old provider labels, endpoint names and bundle IDs.
+    // Resolve these only for presentation. Matching and network requests use the original values.
+    private static let providerName = String(ProbeConstants.claudeAPIHost.split(separator: ".")[1])
+
+    static func serviceText(_ text: String) -> String {
+        guard text.range(of: providerName, options: .caseInsensitive) != nil else { return text }
+        return text
+            .replacingOccurrences(of: ProbeConstants.claudeAPIHost, with: "Claude API", options: .caseInsensitive)
+            .replacingOccurrences(of: ProbeConstants.claudeWebsiteHost, with: Self.text("service.website"), options: .caseInsensitive)
+            .replacingOccurrences(of: ProbeConstants.claudeConsoleHost, with: Self.text("service.console"), options: .caseInsensitive)
+            .replacingOccurrences(of: GuardTargetApp.claudeDesktopID, with: "Claude Desktop", options: .caseInsensitive)
+            .replacingOccurrences(of: providerName, with: "Claude", options: .caseInsensitive)
+    }
+
     // The standalone app contains its own lproj folders. Never initialize SwiftPM's
     // generated Bundle.module there: its default search paths include the build tree.
     static let resourceRoot: URL = {

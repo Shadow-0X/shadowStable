@@ -5,6 +5,11 @@ struct ActionReceipt: View {
     let record: GuardActionRecord
     private var showingDetails = State(initialValue: false)
 
+    init(viewModel: AppViewModel, record: GuardActionRecord) {
+        self.viewModel = viewModel
+        self.record = record
+    }
+
     // Signal delivery is recorded on the action. Only its own observation can confirm exits.
     private var observation: GuardObservation? {
         guard let current = viewModel.lastGuardObservation, current.actionID == record.id else { return nil }
@@ -85,11 +90,11 @@ struct ActionReceipt: View {
                 .foregroundStyle(Color.ssPrimary)
                 .fixedSize()
                 .accessibilityAddTraits(.isHeader)
-            Text(UIFormatters.shortTime(record.timestamp) + " · " + record.reason)
+            Text(UIFormatters.shortTime(record.timestamp) + " · " + L10n.serviceText(record.reason))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.ssSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .help(UIFormatters.fullTimestamp(record.timestamp) + " · " + record.reason)
+                .help(UIFormatters.fullTimestamp(record.timestamp) + " · " + L10n.serviceText(record.reason))
             Spacer(minLength: 0)
             Button {
                 guard viewModel.lastGuardAction?.id == record.id else { return }
@@ -197,7 +202,7 @@ struct ActionReceipt: View {
                     Text(UIFormatters.fullTimestamp(record.timestamp) + " · " + record.trigger.displayName)
                         .monospacedDigit()
                         .foregroundStyle(Color.ssSecondary)
-                    Text(record.reason)
+                    Text(L10n.serviceText(record.reason))
                     Divider()
                     Text(summary)
                         .font(.headline)

@@ -10,7 +10,7 @@ import os
 func desktopProcess(_ pid: Int32, start: UInt64 = 1) -> RunningProcessSnapshot {
     RunningProcessSnapshot(pid: pid, parentPID: 1, uid: 501,
                            executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
-                           bundleIdentifier: "com.anthropic.claudefordesktop",
+                           bundleIdentifier: GuardTargetApp.claudeDesktopID,
                            appBundlePath: "/Applications/Claude.app", startTimeMicros: start)
 }
 
@@ -413,7 +413,7 @@ struct CoreTests {
             "Локальная среда и изоляция", "Local environment and isolation"
         ))
 
-        #expect(OverallVerdict.ready.displayName == expectedTranslation("适合启动 Claude", "適合啟動 Claude", "Можно запустить Claude", "Ready to launch Claude"))
+        #expect(OverallVerdict.ready.displayName == expectedTranslation("检测通过", "檢測通過", "Проверка пройдена", "Checks passed"))
         #expect(OverallVerdict.caution.displayName == expectedTranslation("需留意提示", "需留意提示", "Обратите внимание", "Review warnings"))
         #expect(OverallVerdict.blocked.displayName == expectedTranslation(
             "存在风险 · 建议先排查", "存在風險 · 建議先排查",
@@ -922,7 +922,7 @@ struct CoreTests {
             #expect(csvText.contains(#""NTT, ""US"" Backbone""#))
             #expect(csvText.contains("\"第一行\n含逗号,和\"\"引号\"\"\""))
             #expect(csvText.contains(expectedTranslation("手动点击", "手動檢測", "Вручную", "Manual")))
-            #expect(csvText.contains(expectedTranslation("适合启动 Claude", "適合啟動 Claude", "Можно запустить Claude", "Ready to launch Claude")))
+            #expect(csvText.contains(expectedTranslation("检测通过", "檢測通過", "Проверка пройдена", "Checks passed")))
 
             let jsonData = try await store.exportJSON()
             let jsonString = try #require(String(data: jsonData, encoding: .utf8))
@@ -1249,7 +1249,7 @@ struct CoreTests {
                 pid: 2001,
                 uid: 501,
                 executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
-                bundleIdentifier: "com.anthropic.claudefordesktop",
+                bundleIdentifier: GuardTargetApp.claudeDesktopID,
                 appBundlePath: "/Applications/Claude.app"
             ),
             // Claude Desktop Electron Renderer Helper — MUST be killed via AppBundle sweep
@@ -1443,7 +1443,7 @@ struct CoreTests {
             checks: [
                 CheckItemResult(id: "ip.claude_exit", category: .ipIdentity, title: "Claude 出口 IP", status: .fail, value: "不可达", detail: "请求超时 (-1001)"),
                 CheckItemResult(id: "ip.stability_baseline", category: .ipIdentity, title: "出口稳定性与基线对比", status: .fail, value: "无法校验", detail: "未能获取当前出口 IPv4"),
-                CheckItemResult(id: "ip.split_consistency", category: .ipIdentity, title: "Claude 全家桶分流一致性", status: .fail, value: "0/9 核心域不可达", detail: "超时"),
+                CheckItemResult(id: "ip.split_consistency", category: .ipIdentity, title: "Claude 服务分流一致性", status: .fail, value: "0/9 核心域不可达", detail: "超时"),
                 CheckItemResult(id: "local.proxy_processes", category: .localEnv, title: "本地代理软件冲突检查", status: .pass, value: "未发现冲突")
             ],
             overallVerdict: .blocked,
@@ -1603,7 +1603,7 @@ struct CoreTests {
                 parentPID: 1,
                 uid: 501,
                 executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
-                bundleIdentifier: "com.anthropic.claudefordesktop",
+                bundleIdentifier: GuardTargetApp.claudeDesktopID,
                 appBundlePath: "/Applications/Claude.app"
             )
         ]
@@ -1614,7 +1614,7 @@ struct CoreTests {
         let targets = [
             GuardTargetApp(
                 displayName: "Claude",
-                bundleIdentifier: "com.anthropic.claudefordesktop",
+                bundleIdentifier: GuardTargetApp.claudeDesktopID,
                 processName: "Claude",
                 appBundlePath: "/Applications/Claude.app",
                 isEnabled: true
@@ -1894,7 +1894,7 @@ struct CoreTests {
             parentPID: 1,
             uid: 501,
             executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
-            bundleIdentifier: "com.anthropic.claudefordesktop",
+            bundleIdentifier: GuardTargetApp.claudeDesktopID,
             appBundlePath: "/Applications/Claude.app"
         )
         backend.processes = [claudeSnap]
@@ -1944,13 +1944,13 @@ struct CoreTests {
             parentPID: 1,
             uid: 501,
             executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
-            bundleIdentifier: "com.anthropic.claudefordesktop",
+            bundleIdentifier: GuardTargetApp.claudeDesktopID,
             appBundlePath: "/Applications/Claude.app"
         )
         backend.processes = [relaunchedClaude]
         let intercepted = await vm.handleLaunchedApplication(
             pid: 41002,
-            bundleIdentifier: "com.anthropic.claudefordesktop",
+            bundleIdentifier: GuardTargetApp.claudeDesktopID,
             executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
             bundlePath: "/Applications/Claude.app"
         )
@@ -1964,7 +1964,7 @@ struct CoreTests {
         vm.pauseGuard(minutes: 15)
         let interceptedWhilePaused = await vm.handleLaunchedApplication(
             pid: 41003,
-            bundleIdentifier: "com.anthropic.claudefordesktop",
+            bundleIdentifier: GuardTargetApp.claudeDesktopID,
             executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
             bundlePath: "/Applications/Claude.app"
         )
@@ -1977,7 +1977,7 @@ struct CoreTests {
         backend.processes = [desktopProcess(41004)]
         let recoveredIntercepted = await vm.handleLaunchedApplication(
             pid: 41004,
-            bundleIdentifier: "com.anthropic.claudefordesktop",
+            bundleIdentifier: GuardTargetApp.claudeDesktopID,
             executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
             bundlePath: "/Applications/Claude.app"
         )
@@ -4559,7 +4559,8 @@ extension CoreTests {
                 asked = true
                 #expect(backend.attempts.isEmpty)
                 #expect(message == original.warning && message.contains("SIGKILL"))
-                #expect(message.contains("com.anthropic.claudefordesktop") && message.contains("Claude Code (CLI)"))
+                #expect(message.contains("/Applications/Claude.app") && message.contains("Claude Code (CLI)"))
+                #expect(!message.contains(GuardTargetApp.claudeDesktopID))
                 #expect(!message.contains("Excluded"))
                 switch change {
                 case "cancel", "window": return false

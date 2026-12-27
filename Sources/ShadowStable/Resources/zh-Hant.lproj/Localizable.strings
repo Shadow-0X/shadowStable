@@ -3,7 +3,7 @@
 "action.finder" = "在 Finder 中顯示";
 "action.save" = "儲存";
 
-"ai.boundary" = "請只用已確認離線的本機模型開啟這份摘要，請它區分異常和未知結果，並列出排查建議。請勿授權存取整個資料目錄。shadowStable 不會呼叫模型、上傳摘要或執行建議。";
+"ai.boundary" = "只將這份摘要交給確認離線的本機模型，不要授權整個資料夾。shadowStable 不會呼叫模型、上傳摘要或執行建議。";
 "ai.failed" = "無法儲存摘要，請檢查目標檔案夾。";
 "ai.preview" = "預覽摘要";
 "ai.save" = "另存為文字檔";
@@ -205,7 +205,7 @@
 "event.relaunch" = "門禁在重新啟動後回應（{0}）";
 "event.removed" = "已從保護清單移除：{0}";
 "event.resumed" = "已恢復異常熔斷守護";
-"event.test" = "手動觸發緊急強制結束測試";
+"event.test" = "從受控軟體頁手動強制關閉";
 "event.unlock" = "已手動解除熔斷門禁鎖定";
 "event.unresolved" = "目前出口仍存在異常";
 
@@ -287,7 +287,7 @@
 "guard.needBaseline" = "請先在上方設定基線 IP 或允許地區，偏離規則才會生效。";
 "guard.noRules" = "熔斷未生效 · 無可執行的規則";
 "guard.noRunning" = "目前無更多可新增的執行中應用程式";
-"guard.noTargets" = "暫無受保護軟體。請按一下下方按鈕新增 Claude 或任意其他需要保護的應用程式。";
+"guard.noTargets" = "尚無受控軟體。請加入要保護的應用程式或命令列工具。";
 "guard.offline" = "斷線或所有快速檢查服務皆無法連線時也強制結束。網速慢時可能因等待時間短而誤判，導致未儲存的工作遺失。";
 "guard.onDemand" = "無持續監測 · 按需檢查仍可強制結束";
 "guard.pause" = "暫停 {0} 分鐘";
@@ -308,7 +308,7 @@
 "guard.security" = "檢測到受限地區、DNS/ECS/IPv6/UDP 洩漏等高風險異常時強制結束。僅有代理衝突提醒不會觸發強制結束。";
 "guard.stopped" = "未執行";
 "guard.targets" = "強制結束軟體清單（已啟用 {0} / {1}）";
-"guard.test" = "測試強制結束";
+"guard.test" = "強制關閉";
 "guard.title" = "異常熔斷與強制結束";
 "guard.unlock" = "解除門禁鎖定";
 "guard.resetTitle" = "還原預設受控軟體？";
@@ -455,7 +455,7 @@
 "monitor.paused" = "被動監測已暫停";
 "monitor.picker" = "快速檢查間隔";
 "monitor.pill" = "背景監測 · {0} 分鐘";
-"monitor.requests" = "快速檢查會請求 1.1.1.1/cdn-cgi/trace 等第三方服務，檢測到變化時可能觸發完整檢測。";
+"monitor.requests" = "快速檢查會連線至 1.1.1.1 等服務，偵測到變化時可能觸發完整檢測。";
 "monitor.result" = "快速檢查結果：{0}{1}";
 "monitor.running" = "執行中（每 {0} 分鐘）";
 "monitor.stopped" = "已停止";
@@ -504,7 +504,7 @@
 "observation.signal" = "首次傳送訊號 {0} 毫秒";
 "observation.unconfirmed" = "結束未確認 {0}";
 
-"overview.advice" = "啟動 Claude 前建議核驗出口 IP 穩定性、純淨度及本機代理隔離。";
+"overview.advice" = "請確認公用出口、IP 信譽和本機代理。";
 "overview.backup" = "命中備用基線：{0}";
 "overview.change" = "較上次變化：{0} → {1}";
 "overview.checkHint" = "執行完整唯讀穩定性檢測並將結果記錄到歷史 (⌘R)";
@@ -526,8 +526,8 @@
 "overview.gate" = "門禁鎖定中";
 "overview.ipv4" = "Claude 出口 IPv4";
 "overview.list" = "已設基線允許清單：{0}";
-"overview.loading" = "正在執行全面唯讀網路穩定性檢測…";
-"overview.loadingHint" = "正在查詢第三方服務，對比 Claude、OpenAI 和 Gemini 出口並評估 IP 信譽，同時檢查 DNS/ECS/IPv6/UDP 洩漏、本機代理和程序外連。";
+"overview.loading" = "正在檢測網路…";
+"overview.loadingHint" = "正在查詢第三方服務，確認公用出口、分流和本機網路設定。";
 "overview.lastReport" = "最近一次網路檢測";
 "overview.protection" = "目前防護";
 "overview.locked" = "門禁已鎖定，將在受保護軟體重新啟動後回應";
@@ -555,16 +555,16 @@
 "overview.waiting" = "等待首次探測返回歸屬地、Cloudflare 節點、ASN 與信任評分";
 "overview.warns" = "{0} 項留意";
 
-"privacy.description" = "檢測會查詢第三方服務，對方可看到出口 IP 和相應的請求內容。";
-"privacy.guard" = "僅監測時不會自動關閉應用程式。啟用熔斷後，強制結束選取的程序可能導致未儲存的內容遺失。";
-"privacy.local" = "IP 歷史與設定儲存在本機，不上報工作階段。";
+"privacy.description" = "第三方檢測服務可見出口 IP 和請求內容。";
+"privacy.guard" = "僅監測時不會自動關閉應用程式。強制關閉可能遺失未儲存的內容。";
+"privacy.local" = "記錄與設定保存在本機。複製的摘要會隱藏 IPv4 的後兩段。";
 "privacy.path" = "本機資料儲存路徑";
-"privacy.readOnly" = "檢測僅讀取網路組態，不修改網路介面、DNS、系統代理、路由表或鑰匙圈。";
+"privacy.readOnly" = "檢測不會修改網卡、DNS、代理、路由或鑰匙圈。";
 "privacy.title" = "網路存取與本機資料";
 
 "probe.claude.core_latency.title" = "Claude 核心入口延遲";
 "probe.claude.dependencies.title" = "認證 / 支付 / 遙測依賴連通";
-"probe.claude.official_status.title" = "Anthropic 官方服務狀態";
+"probe.claude.official_status.title" = "Claude 服務狀態";
 "probe.disconnected" = "網路中斷或逾時";
 "probe.dns.a_record_leak.title" = "A 記錄上游 DNS 洩露";
 "probe.dns.ipv6_leak.title" = "IPv6 洩漏與防護";
@@ -575,7 +575,7 @@
 "probe.ip.cn_direct_ref.title" = "國內站點分流參考";
 "probe.ip.geo_asn.title" = "歸屬地與 ASN";
 "probe.ip.multi_service_anchors.title" = "跨服務出口錨點 (OpenAI / Gemini)";
-"probe.ip.split_consistency.title" = "Claude 全家桶分流一致性";
+"probe.ip.split_consistency.title" = "Claude 服務分流一致性";
 "probe.ip.stability_baseline.title" = "出口穩定性與基線對比";
 "probe.local.gateway_dns.title" = "本機閘道與 Fake-IP 鏈路";
 "probe.local.process_sockets.title" = "受保護應用程式外連審計";
@@ -596,7 +596,7 @@
 "proxy.enabled" = "已開啟本機代理";
 "proxy.enabledHint" = "檢測到活躍代理設定：{0}（可能與旁路由產生雙重代理或分流衝突）";
 "proxy.found" = "發現本機代理/TUN";
-"proxy.foundHint" = "檢測到本機代理軟體或活躍 TUN（{0}），可能與軟體路由器衝突或導致出口漂移，啟動 Claude 前建議結束";
+"proxy.foundHint" = "本機代理或 TUN（{0}）可能引起路由衝突或出口變化，請確認設定。";
 "proxy.incomplete" = "本機代理核驗未完成";
 "proxy.noAccess" = "無法讀取程序或網路介面。";
 "proxy.off" = "全部關閉";
@@ -626,7 +626,7 @@
 "region.outside" = "{0} · 非允許清單地區";
 "region.outsideHint" = "出口地區 {0}{1} 不在您設定的允許清單（{2}）內。";
 "region.restricted" = "{0} · 受限地區";
-"region.restrictedHint" = "出口位於應用程式的受限地區清單（CN/HK/MO/RU/KP/IR/SY/CU/BY/VE），建議先排查再啟動 Claude。";
+"region.restrictedHint" = "出口位於應用程式列出的受限地區（CN/HK/MO/RU/KP/IR/SY/CU/BY/VE），請確認線路。";
 "region.undetermined" = "無法判定";
 "region.unknown" = "地區未知";
 
@@ -645,6 +645,8 @@
 "runtime.title" = "探測策略與執行選項";
 
 "service.affected" = " · 受影響組件：{0}";
+"service.website" = "服務商官網";
+"service.console" = "Claude 控制台";
 "service.critical" = "嚴重故障";
 "service.degraded" = "性能下降";
 "service.detail" = "來源 {0}：{1}{2}";
@@ -652,9 +654,9 @@
 "service.good" = "全部服務正常";
 "service.maintenance" = "維護中";
 "service.major" = "官方重大故障（{0}）";
-"service.majorHint" = "Anthropic 官方狀態：{0}{1}（外部服務故障，非本機網路問題）";
+"service.majorHint" = "Claude 狀態頁回報服務故障。{0}{1}";
 "service.minor" = "官方輕微波動（{0}）";
-"service.minorHint" = "Anthropic 官方狀態：{0}{1}（外部服務波動，非本機網路問題）";
+"service.minorHint" = "Claude 狀態頁回報服務不穩或維護。{0}{1}";
 "service.noStatus" = "status.claude.com 和備用狀態源暫時無法存取，無法據此判斷本機網路狀態。";
 "service.outage" = "服務大範圍中斷";
 "service.partial" = "部分服務中斷";
@@ -753,10 +755,10 @@
 "storage.unsafe" = "無法安全儲存檔案。";
 "storage.write" = "檔案寫入失敗：{0}";
 
-"summary.blocked" = "檢測到 {0} 項高風險異常（{1}），建議先排查網路後再啟動 Claude";
+"summary.blocked" = "偵測到 {0} 項高風險異常（{1}），請先檢查網路。";
 "summary.change" = "出口 {0} 相對上次記錄已變化，建議留意";
-"summary.mismatch" = "出口 {0} 偏離已置頂基線 IP，建議核對後再啟動 Claude";
-"summary.ready" = "出口 {0} · 通過 {1} 項 · 參考 {2} 項。根據本次檢測結果，適合啟動 Claude。";
+"summary.mismatch" = "出口 {0} 與基準 IP 不符，請確認線路。";
+"summary.ready" = "出口 {0} · 通過 {1} 項 · 參考 {2} 項";
 "summary.unreachable" = "出口不可達";
 "summary.warning" = "出口 {0} 存在 {1} 項留意提示（{2}）";
 
@@ -861,7 +863,7 @@
 
 "verdict.blocked" = "存在風險 · 建議先排查";
 "verdict.caution" = "需留意提示";
-"verdict.ready" = "適合啟動 Claude";
+"verdict.ready" = "檢測通過";
 "verdict.shortBlocked" = "建議排查";
 "verdict.shortCaution" = "留意提示";
 "verdict.shortReady" = "穩定可用";
@@ -1016,7 +1018,7 @@
 "ui.settings.manage" = "管理";
 "ui.settings.manageTargets" = "管理目標";
 "ui.settings.manual" = "手動操作";
-"ui.settings.matchHint" = "執行狀態來自程序掃描，結束確認請查看處置記錄。App 與同名命令列工具需分別授權。";
+"ui.settings.matchHint" = "請在處置記錄確認結束結果。App 與同名命令列工具需分別授權。";
 "ui.settings.matches" = "符合允許的 IP";
 "ui.settings.mismatch" = "出口 IP 或地區偏離允許範圍";
 "ui.settings.mismatchHint" = "可分別限制 IP 和地區。未取得有效資訊時，無法據此判斷偏離。";
@@ -1044,7 +1046,7 @@
 "ui.settings.snapshot" = "執行狀態取自上次重新整理";
 "ui.settings.stripe" = "日常模式（無需付款）";
 "ui.settings.targets" = "受控軟體";
-"ui.settings.test" = "強制結束測試";
+"ui.settings.test" = "關閉已啟用的目標";
 "ui.settings.testHint" = "將向所有已啟用且符合條件的程序傳送終止訊號，未儲存的內容可能遺失。";
 "ui.settings.trusted" = "僅將你確認允許的出口 IPv4 設為基準。";
 "ui.settings.useObserved" = "將此偵測位址設為基準";
@@ -1065,10 +1067,10 @@
 "ui.until" = "暫停期間不會自動關閉或處理重新啟動。將於 {0} 恢復。";
 "ui.viewRules" = "檢視規則";
 
-"about.detail" = "監測公用出口 IP 變動，依你的規則保護已授權的應用程式。本專案獨立開發，與 Anthropic 無關。";
+"about.detail" = "監測公用 IP 變化，依規則關閉已授權的應用程式。";
 "about.home" = "專案首頁";
 "about.issues" = "回報問題";
-"about.private" = "回報內容會在 GitHub 公開。請先移除真實 IP、使用者名稱、路徑及記錄中的敏感資訊。";
+"about.private" = "意見回報會公開。請先移除真實 IP、使用者名稱、路徑和敏感記錄。";
 "about.title" = "關於 shadowStable";
 
 "egress.changed" = "出口已變更或仍在驗證。請確認位址後再設定基準。";
@@ -1082,7 +1084,7 @@
 "health.allowed" = "已授權 {0} 項";
 "health.auto" = "自動關閉";
 "health.egress" = "出口驗證";
-"health.hint" = "快速檢查僅驗證出口。下方的完整報告保留檢測當時的結果。登入項目只核對設定。";
+"health.hint" = "快速檢查只確認出口。完整報告顯示上次檢測結果，登入項目只確認設定。";
 "health.login" = "登入時啟動";
 "health.loginMissing" = "找不到登入項目";
 "health.loginOK" = "已設定，路徑相符";
@@ -1125,7 +1127,7 @@
 "updates.log" = "更新記錄";
 "updates.noAsset" = "此版本尚無適用的 Apple Silicon 應用程式套件。";
 "updates.previous" = "上次查到的正式版 {0}";
-"updates.privacy" = "檢查會連線至 GitHub，對方可見出口 IP。只查詢正式版，不上傳設定或檢測記錄，也不自動下載。";
+"updates.privacy" = "只查詢 GitHub 正式版，不會自動下載。GitHub 可見出口 IP，應用程式不會傳送設定或檢測記錄。";
 "updates.skip" = "略過此版本";
 "updates.skipped" = "已略過版本 {0}";
 "updates.title" = "軟體更新";
@@ -1136,8 +1138,8 @@
 
 "upgrade.browser" = "確認並在瀏覽器下載";
 "upgrade.clear" = "未觸發";
-"upgrade.continuity" = "下載不會停止防護。手動升級時，從結束舊版到啟動新版期間沒有防護。請保留舊版副本，在原路徑替換應用程式並核對登入項目。原有規則可能在啟動時立即生效。";
-"upgrade.delay" = "安裝前請儲存工作、關閉受控軟體，並處理鎖定及尚未儲存的設定。";
+"upgrade.continuity" = "下載期間防護照常運作。結束舊版後，防護會中斷，直到新版啟動。請備份舊版，在原路徑替換並確認登入項目。啟動時原規則可能立即生效。";
+"upgrade.delay" = "安裝前請儲存工作與設定，結束受控軟體並處理鎖定狀態。";
 "upgrade.detected" = "偵測到 {0} 項";
 "upgrade.failed" = "無法開啟下載連結。請返回檢查版本或查看更新記錄。";
 "upgrade.lock" = "風險鎖定";
@@ -1145,6 +1147,6 @@
 "upgrade.running" = "執行中的受控軟體";
 "upgrade.saved" = "已儲存";
 "upgrade.settings" = "設定儲存狀態";
-"upgrade.signature" = "採用本機臨時簽署，未經 Apple 公證。僅透過預設瀏覽器下載，不會自動安裝。";
+"upgrade.signature" = "本機簽署，未經 Apple 公證。瀏覽器下載後需手動安裝。";
 "upgrade.title" = "下載 {0} 前確認防護狀態";
 "upgrade.unsaved" = "尚未確認已儲存";

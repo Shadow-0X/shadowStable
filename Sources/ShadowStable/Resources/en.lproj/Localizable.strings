@@ -3,7 +3,7 @@
 "action.finder" = "Show in Finder";
 "action.save" = "Save";
 
-"ai.boundary" = "Open only this summary in a verified offline model. Ask it to separate failures from unknowns and suggest checks. Keep the data folder private. shadowStable never calls a model, uploads this file or acts on advice.";
+"ai.boundary" = "Share only this summary with a verified offline model. Keep the data folder private. shadowStable never calls a model, uploads the summary or acts on suggestions.";
 "ai.failed" = "Could not save the summary. Check the destination folder.";
 "ai.preview" = "Preview";
 "ai.save" = "Save as text";
@@ -205,7 +205,7 @@
 "event.relaunch" = "Protection responded after relaunch ({0})";
 "event.removed" = "Removed from protection: {0}";
 "event.resumed" = "Protection resumed";
-"event.test" = "Manual force quit test";
+"event.test" = "Manual force quit from the targets list";
 "event.unlock" = "Relaunch lock released manually";
 "event.unresolved" = "The connection still needs attention";
 
@@ -287,7 +287,7 @@
 "guard.needBaseline" = "Set a baseline IP or allowed region above to use the mismatch rule.";
 "guard.noRules" = "Protection inactive · No applicable rules";
 "guard.noRunning" = "No other running apps to add";
-"guard.noTargets" = "No protected apps. Add Claude or another app below.";
+"guard.noTargets" = "Add an app or command-line tool to protect.";
 "guard.offline" = "Also force quit when offline or when all quick check services are unreachable. On slow networks, short timeouts can trigger a false alarm and cost you unsaved work.";
 "guard.onDemand" = "No continuous monitoring · On-demand checks can force quit apps";
 "guard.pause" = "Pause {0} min";
@@ -308,7 +308,7 @@
 "guard.security" = "High-risk failures such as a restricted region or a DNS/ECS/IPv6/UDP leak. Proxy warnings alone do not trigger force quit.";
 "guard.stopped" = "Not running";
 "guard.targets" = "Force quit list · {0}/{1} enabled";
-"guard.test" = "Test force quit";
+"guard.test" = "Force quit";
 "guard.title" = "Automatic force quit";
 "guard.unlock" = "Unlock";
 "guard.resetTitle" = "Restore the default apps?";
@@ -455,7 +455,7 @@
 "monitor.paused" = "Monitoring paused";
 "monitor.picker" = "Interval";
 "monitor.pill" = "Monitor · {0} min";
-"monitor.requests" = "Quick checks query third-party services such as 1.1.1.1/cdn-cgi/trace. A change can trigger a full check.";
+"monitor.requests" = "Quick checks contact services such as 1.1.1.1. Changes may trigger a full check.";
 "monitor.result" = "Last IP {0}{1}";
 "monitor.running" = "Running every {0} min";
 "monitor.stopped" = "Stopped";
@@ -504,7 +504,7 @@
 "observation.signal" = "first signal at {0} ms";
 "observation.unconfirmed" = "exit unconfirmed: {0}";
 
-"overview.advice" = "Check IP stability, reputation and local proxies before launching Claude.";
+"overview.advice" = "Check your public IP, IP reputation and local proxy settings.";
 "overview.backup" = "Allowed backup IP {0}";
 "overview.change" = "IP changed · {0} → {1}";
 "overview.checkHint" = "Run a full read-only check and save the result to history (⌘R)";
@@ -526,8 +526,8 @@
 "overview.gate" = "Relaunch lock active";
 "overview.ipv4" = "Claude public IPv4";
 "overview.list" = "Allowed IPs: {0}";
-"overview.loading" = "Running read-only network checks…";
-"overview.loadingHint" = "Querying third-party services to compare Claude, OpenAI and Gemini routes and assess IP reputation. Also checking for DNS/ECS/IPv6/UDP leaks, local proxies and outgoing connections.";
+"overview.loading" = "Checking your network…";
+"overview.loadingHint" = "Checking public IP and routing with third-party services and reading local network settings.";
 "overview.lastReport" = "Last network check";
 "overview.protection" = "Current protection";
 "overview.locked" = "Relaunch protection is active. It responds after the app starts.";
@@ -555,16 +555,16 @@
 "overview.waiting" = "Waiting for location, Cloudflare node, ASN and trust score";
 "overview.warns" = "Warnings: {0}";
 
-"privacy.description" = "Checks query third-party services. They can see your public IP and the data in each request.";
-"privacy.guard" = "Monitoring alone leaves apps running. Automatic force quit can terminate selected processes and discard unsaved work.";
-"privacy.local" = "History and settings stay on this Mac. The app sends no session reports.";
+"privacy.description" = "Third-party services see your public IP and the requests they receive.";
+"privacy.guard" = "Monitor-only mode never quits apps automatically. Force quitting may lose unsaved work.";
+"privacy.local" = "History and settings stay on this Mac. Copied summaries mask the last two parts of IPv4 addresses.";
 "privacy.path" = "Local data folder";
-"privacy.readOnly" = "Checks read network settings without changing interfaces, DNS, system proxies, routes or Keychain.";
+"privacy.readOnly" = "Checks leave network interfaces, DNS, proxies, routes and Keychain unchanged.";
 "privacy.title" = "Network access and local data";
 
 "probe.claude.core_latency.title" = "Claude endpoint latency";
 "probe.claude.dependencies.title" = "Authentication, payments and telemetry";
-"probe.claude.official_status.title" = "Anthropic service status";
+"probe.claude.official_status.title" = "Claude service status";
 "probe.disconnected" = "Disconnected or timed out";
 "probe.dns.a_record_leak.title" = "Upstream DNS leaks for A records";
 "probe.dns.ipv6_leak.title" = "IPv6 exposure and protection";
@@ -575,7 +575,7 @@
 "probe.ip.cn_direct_ref.title" = "Mainland China routes (reference)";
 "probe.ip.geo_asn.title" = "Location and ASN";
 "probe.ip.multi_service_anchors.title" = "Routes to OpenAI and Gemini";
-"probe.ip.split_consistency.title" = "Claude domain routing";
+"probe.ip.split_consistency.title" = "Claude routing consistency";
 "probe.ip.stability_baseline.title" = "IP stability and baseline";
 "probe.local.gateway_dns.title" = "Gateway and Fake-IP routing";
 "probe.local.process_sockets.title" = "Protected app connections";
@@ -596,7 +596,7 @@
 "proxy.enabled" = "Local proxy enabled";
 "proxy.enabledHint" = "Active proxy settings ({0}) could cause double proxying or conflicting routes.";
 "proxy.found" = "Local proxy or TUN detected";
-"proxy.foundHint" = "Local proxy or TUN activity ({0}) may cause routing conflicts or IP changes. Review it before starting Claude.";
+"proxy.foundHint" = "A local proxy or TUN interface ({0}) may cause routing conflicts or IP changes. Check its configuration.";
 "proxy.incomplete" = "Local proxy check incomplete";
 "proxy.noAccess" = "Can’t read processes or network interfaces.";
 "proxy.off" = "All disabled";
@@ -626,7 +626,7 @@
 "region.outside" = "{0} · Outside allowed list";
 "region.outsideHint" = "Region {0}{1} isn’t on your allowed list ({2}).";
 "region.restricted" = "{0} · Restricted";
-"region.restrictedHint" = "The region is on the app’s restricted list (CN/HK/MO/RU/KP/IR/SY/CU/BY/VE). Check the connection before starting Claude.";
+"region.restrictedHint" = "The region is on the app’s restricted list (CN/HK/MO/RU/KP/IR/SY/CU/BY/VE). Check your route.";
 "region.undetermined" = "Undetermined";
 "region.unknown" = "Unknown region";
 
@@ -645,6 +645,8 @@
 "runtime.title" = "Checks and startup";
 
 "service.affected" = " · Affected components: {0}";
+"service.website" = "Provider website";
+"service.console" = "Claude Console";
 "service.critical" = "Critical outage";
 "service.degraded" = "Degraded performance";
 "service.detail" = "Reported by {0}: {1}{2}";
@@ -652,9 +654,9 @@
 "service.good" = "All services operational";
 "service.maintenance" = "Under maintenance";
 "service.major" = "Major outage ({0})";
-"service.majorHint" = "Anthropic reports an outage: {0}{1}. This is a provider status report.";
+"service.majorHint" = "The Claude status page reports an outage. {0}{1}";
 "service.minor" = "Service disruption ({0})";
-"service.minorHint" = "Anthropic reports a service disruption: {0}{1}. This is a provider status report.";
+"service.minorHint" = "The Claude status page reports a disruption or maintenance. {0}{1}";
 "service.noStatus" = "Neither status.claude.com nor the backup source responded. Local connectivity can’t be assessed from this result.";
 "service.outage" = "Major outage";
 "service.partial" = "Partial outage";
@@ -753,10 +755,10 @@
 "storage.unsafe" = "Couldn’t save the file safely.";
 "storage.write" = "Failed to write file ({0})";
 
-"summary.blocked" = "High-risk findings: {0} ({1}). Investigate before starting Claude.";
+"summary.blocked" = "{0} high-risk issues ({1}). Check your network.";
 "summary.change" = "IP changed since the previous entry. Current IP: {0}.";
-"summary.mismatch" = "{0} differs from the baseline IP. Check the route before starting Claude.";
-"summary.ready" = "{0} · Passed: {1} · Informational: {2}. Checks indicate Claude is ready to launch.";
+"summary.mismatch" = "{0} differs from the baseline IP. Check the route.";
+"summary.ready" = "{0} · {1} passed · {2} informational";
 "summary.unreachable" = "IP unavailable";
 "summary.warning" = "{0} · Warnings: {1} ({2})";
 
@@ -861,7 +863,7 @@
 
 "verdict.blocked" = "Risk detected · Investigate first";
 "verdict.caution" = "Review warnings";
-"verdict.ready" = "Ready to launch Claude";
+"verdict.ready" = "Checks passed";
 "verdict.shortBlocked" = "Investigate";
 "verdict.shortCaution" = "Caution";
 "verdict.shortReady" = "Ready";
@@ -1016,7 +1018,7 @@
 "ui.settings.manage" = "Manage";
 "ui.settings.manageTargets" = "Manage targets";
 "ui.settings.manual" = "Manual actions";
-"ui.settings.matchHint" = "Running status comes from a process scan. See the action details for exit confirmation. Apps and command-line tools with the same name require separate authorization.";
+"ui.settings.matchHint" = "See action details for exit confirmation. Apps and command-line tools with the same name require separate authorization.";
 "ui.settings.matches" = "Matches an allowed IP";
 "ui.settings.mismatch" = "Egress IP or region outside the allowed list";
 "ui.settings.mismatchHint" = "You can restrict IPs and regions separately. Missing values do not establish a mismatch.";
@@ -1044,7 +1046,7 @@
 "ui.settings.snapshot" = "Status as of the last refresh";
 "ui.settings.stripe" = "Daily use without payments";
 "ui.settings.targets" = "Targets";
-"ui.settings.test" = "Force quit test";
+"ui.settings.test" = "Quit all enabled targets";
 "ui.settings.testHint" = "Sends a termination signal to every matching process for enabled targets. Unsaved work may be lost.";
 "ui.settings.trusted" = "Only set an egress IPv4 address you trust as the baseline.";
 "ui.settings.useObserved" = "Use this observed IP as the baseline";
@@ -1065,10 +1067,10 @@
 "ui.until" = "Auto force quit and the launch gate are paused until {0}.";
 "ui.viewRules" = "View rules";
 
-"about.detail" = "Monitors changes to your public IP and applies your rules to authorized apps. Independent of Anthropic.";
+"about.detail" = "Monitors your public IP and can quit authorized apps when a rule is triggered.";
 "about.home" = "Project home";
 "about.issues" = "Report an issue";
-"about.private" = "GitHub issues are public. Remove real IPs, usernames, paths and sensitive log entries before posting.";
+"about.private" = "Issues are public. Remove IP addresses, usernames, paths and sensitive logs first.";
 "about.title" = "About shadowStable";
 
 "egress.changed" = "The exit IP changed or is being verified. Check the address before setting a baseline.";
@@ -1082,7 +1084,7 @@
 "health.allowed" = "{0} authorized";
 "health.auto" = "Automatic force quit";
 "health.egress" = "Exit IP verification";
-"health.hint" = "Quick checks only verify the exit IP. The full report below shows its original results. Login status reflects configuration only.";
+"health.hint" = "Quick checks verify the public IP. The report shows the last full check. Login status reflects configuration only.";
 "health.login" = "Launch at login";
 "health.loginMissing" = "Login item missing";
 "health.loginOK" = "Configured for this app";
@@ -1125,7 +1127,7 @@
 "updates.log" = "Release notes";
 "updates.noAsset" = "No Apple Silicon app package is available for this release.";
 "updates.previous" = "Last known release · {0}";
-"updates.privacy" = "Checks contact GitHub, which sees your exit IP. Only stable releases are queried. No settings or reports are sent. Downloads are manual.";
+"updates.privacy" = "Checks GitHub for stable releases without downloading them. GitHub sees your public IP. Settings and reports stay on this Mac.";
 "updates.skip" = "Skip this version";
 "updates.skipped" = "Skipped version {0}";
 "updates.title" = "Software Update";
@@ -1136,8 +1138,8 @@
 
 "upgrade.browser" = "Download in browser";
 "upgrade.clear" = "Not triggered";
-"upgrade.continuity" = "Downloading leaves protection running. During manual installation, protection stops from quit to relaunch. Keep a backup, replace the app at its original path and check the login item. Saved rules may apply immediately.";
-"upgrade.delay" = "Before installing, save work, close protected apps and resolve any lock or unsaved settings.";
+"upgrade.continuity" = "Protection continues during download and stops between quitting the old app and launching the new one. Back up the old app, replace it in place and check login settings. Rules may apply immediately at launch.";
+"upgrade.delay" = "Before installing, save your work and settings, quit protected apps and resolve any lock.";
 "upgrade.detected" = "{0} detected";
 "upgrade.failed" = "Could not open the download link. Check the version again or open the release notes.";
 "upgrade.lock" = "Risk lock";
@@ -1145,6 +1147,6 @@
 "upgrade.running" = "Running targets";
 "upgrade.saved" = "Saved";
 "upgrade.settings" = "Settings";
-"upgrade.signature" = "Locally signed (ad hoc), without Apple notarization. The default browser handles the download. Installation is manual.";
+"upgrade.signature" = "Locally signed, without Apple notarization. Download in your browser and install manually.";
 "upgrade.title" = "Review protection before downloading {0}";
 "upgrade.unsaved" = "Save not confirmed";

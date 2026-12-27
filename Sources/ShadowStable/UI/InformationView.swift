@@ -82,6 +82,11 @@ struct InformationView: View {
     private var package = State<AppRelease?>(initialValue: nil)
     private var openingFailed = State(initialValue: false)
 
+    init(viewModel: AppViewModel, destination: InformationSheet) {
+        self.viewModel = viewModel
+        self.destination = destination
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
@@ -115,10 +120,10 @@ struct InformationView: View {
                 Link(L10n.text("about.home"), destination: AppRelease.home)
                 Link(L10n.text("updates.log"), destination: AppRelease.log)
                 Link(L10n.text("about.issues"), destination: AppRelease.issues)
+                    .help(L10n.text("about.private"))
+                    .accessibilityHint(L10n.text("about.private"))
                 Link("MITNC-1.0", destination: AppRelease.license)
             }
-            Text(L10n.text("about.private")).font(.callout).foregroundStyle(Color.ssSecondary)
-                .fixedSize(horizontal: false, vertical: true)
             Button(L10n.text("updates.check")) {
                 showingUpdates.wrappedValue = true
                 updates.check()
@@ -191,6 +196,15 @@ struct UpgradeReview: View {
     let download: () -> Void
     @Environment(\.workbenchPreview) private var preview
     private var prepared = State(initialValue: false)
+
+    init(viewModel: AppViewModel, release: AppRelease, failed: Bool,
+         back: @escaping () -> Void, download: @escaping () -> Void) {
+        self.viewModel = viewModel
+        self.release = release
+        self.failed = failed
+        self.back = back
+        self.download = download
+    }
 
     var body: some View {
         let ready = prepared.wrappedValue || preview

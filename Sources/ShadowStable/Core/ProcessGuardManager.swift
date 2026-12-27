@@ -686,8 +686,8 @@ public final class ProcessGuardManager: Sendable {
         var seen = Set<Int32>()
         while let index = parents[pid], seen.insert(pid).inserted {
             let parent = processes[index]
-            if parent.bundleIdentifier?.lowercased() == "com.anthropic.claudefordesktop" ||
-                parent.enclosingBundleIdentifiers.values.contains(where: { $0.lowercased() == "com.anthropic.claudefordesktop" }) ||
+            if parent.bundleIdentifier?.lowercased() == GuardTargetApp.claudeDesktopID ||
+                parent.enclosingBundleIdentifiers.values.contains(where: { $0.lowercased() == GuardTargetApp.claudeDesktopID }) ||
                 parent.executablePath.contains("/Claude.app/") { return true }
             if parent.bundleIdentifier != nil || parent.appBundlePath != nil ||
                 DarwinProcessControlBackend.extractAppBundlePath(from: parent.executablePath) != nil { break }
@@ -706,7 +706,7 @@ public final class ProcessGuardManager: Sendable {
             return child.bundleIdentifier?.lowercased() == "com.openai.sky.cuaservice" &&
                 app.hasSuffix("/.codex/computer-use/Codex Computer Use.app") &&
                 child.executablePath == app + "/Contents/MacOS/SkyComputerUseService"
-        case "com.anthropic.claudefordesktop":
+        case GuardTargetApp.claudeDesktopID:
             guard app.hasSuffix("/claude.app"), child.executablePath == app + "/Contents/MacOS/claude" else {
                 return false
             }

@@ -483,13 +483,10 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
             return info
         }()
 
-        let effectiveCountryCode: String? = {
-            matchingTraces.compactMap(\.loc).first
-                ?? riskConsensus.primary?.countryCode
-                ?? riskConsensus.proxyCheck?.countryCode
-                ?? matchedIPInfo?.country
-                ?? riskResult.geoFallback?.countryCode
-        }()?.uppercased()
+        let traceCountry: String? = matchingTraces.lazy.compactMap(\.loc).first
+        let riskCountry: String? = riskConsensus.primary?.countryCode ?? riskConsensus.proxyCheck?.countryCode
+        let fallbackCountry: String? = matchedIPInfo?.country ?? riskResult.geoFallback?.countryCode
+        let effectiveCountryCode: String? = (traceCountry ?? riskCountry ?? fallbackCountry)?.uppercased()
 
         let isRestrictedRegion = effectiveCountryCode.map {
             ProbeConstants.restrictedCountryCodes.contains($0)
@@ -528,36 +525,28 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
             return parts
         }()
 
+        let primary = riskConsensus.primary
+        let secondary = riskConsensus.proxyCheck
+        let fallback = riskResult.geoFallback
+        let asn: String? = primary?.asn ?? secondary?.asn ?? matchedIPInfo?.asn ?? fallback?.asn
+        let primaryOrg: String? = primary?.asOrganization ?? primary?.companyName
+        let secondaryOrg: String? = secondary?.asOrganization ?? secondary?.companyName
+        let organization: String? = primaryOrg ?? secondaryOrg ?? matchedIPInfo?.orgName ?? fallback?.isp
+        let country: String? = primary?.country ?? secondary?.country ?? fallback?.country ?? effectiveCountryCode
+        let region: String? = matchedIPInfo?.region ?? primary?.region ?? secondary?.region ?? fallback?.region
+        let city: String? = matchedIPInfo?.city ?? primary?.city ?? secondary?.city ?? fallback?.city
+        let timezone: String? = matchedIPInfo?.timezone ?? primary?.timezone ?? secondary?.timezone ?? fallback?.timezone
+
         let snapshot = IPSnapshot(
             ipv4: primaryEgressIPv4,
             ipv6: effectiveIPv6,
-            asn: riskConsensus.primary?.asn
-                ?? riskConsensus.proxyCheck?.asn
-                ?? matchedIPInfo?.asn
-                ?? riskResult.geoFallback?.asn,
-            org: riskConsensus.primary?.asOrganization
-                ?? riskConsensus.primary?.companyName
-                ?? riskConsensus.proxyCheck?.asOrganization
-                ?? riskConsensus.proxyCheck?.companyName
-                ?? matchedIPInfo?.orgName
-                ?? riskResult.geoFallback?.isp,
-            country: riskConsensus.primary?.country
-                ?? riskConsensus.proxyCheck?.country
-                ?? riskResult.geoFallback?.country
-                ?? effectiveCountryCode,
+            asn: asn,
+            org: organization,
+            country: country,
             countryCode: effectiveCountryCode,
-            region: matchedIPInfo?.region
-                ?? riskConsensus.primary?.region
-                ?? riskConsensus.proxyCheck?.region
-                ?? riskResult.geoFallback?.region,
-            city: matchedIPInfo?.city
-                ?? riskConsensus.primary?.city
-                ?? riskConsensus.proxyCheck?.city
-                ?? riskResult.geoFallback?.city,
-            timezone: matchedIPInfo?.timezone
-                ?? riskConsensus.primary?.timezone
-                ?? riskConsensus.proxyCheck?.timezone
-                ?? riskResult.geoFallback?.timezone,
+            region: region,
+            city: city,
+            timezone: timezone,
             cloudflareColo: matchingTraces.compactMap(\.colo).first,
             ipType: ipTypeLabel,
             riskScore: trustEvaluation.effectiveScore,

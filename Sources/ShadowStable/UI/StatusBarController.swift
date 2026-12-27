@@ -242,7 +242,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
                 }
                 guard item.status == (failures ? .fail : .warn) else { continue }
                 count += 1
-                if count <= 2 { titles.append(item.title) }
+                if count <= 2 { titles.append(item.displayTitle) }
             }
             // A mute cannot clear an independent IP change or a verdict with no matching row.
             if failures || (report.overallVerdict == .blocked && !mutedFailure) {

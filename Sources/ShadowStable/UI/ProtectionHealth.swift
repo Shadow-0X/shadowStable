@@ -5,6 +5,10 @@ struct ProtectionHealth: View {
     @Environment(\.workbenchPreview) private var preview
     private var expanded = State(initialValue: false)
 
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
     var body: some View {
         let reading = viewModel.egress.reading
         let status = viewModel.passiveStatus

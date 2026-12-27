@@ -74,6 +74,10 @@ struct ProtectionHeader: View {
     private var compact: Bool { inset < 30 }
     private var state: GuardPresentation { viewModel.guardPresentation }
 
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
     private var symbol: String {
         if viewModel.showsGuardLock { return viewModel.gateLocked ? "lock" : "exclamationmark" }
         switch state {
@@ -197,9 +201,13 @@ struct CheckButton: View {
 }
 
 private struct WorkbenchButton: ButtonStyle {
-    var prominent = false
+    let prominent: Bool
     @Environment(\.isEnabled) private var enabled
     private var hovering = State(initialValue: false)
+
+    init(prominent: Bool = false) {
+        self.prominent = prominent
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -238,6 +246,10 @@ struct ManageLockButton: View {
     let viewModel: AppViewModel
     private var managing = State(initialValue: false)
     private var presentedTrip = State(initialValue: UInt64(0))
+
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
 
     var body: some View {
         Button(L10n.text("ui.menu.manage")) {

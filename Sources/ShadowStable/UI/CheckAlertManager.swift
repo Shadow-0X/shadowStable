@@ -20,6 +20,10 @@ struct CheckAlertManager: View {
     private var selection = State<String?>(initialValue: nil)
     private var customizedOnly = State(initialValue: false)
 
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
     var body: some View {
         if let id = selection.wrappedValue {
             CheckAlertEditor(viewModel: viewModel, id: id) {

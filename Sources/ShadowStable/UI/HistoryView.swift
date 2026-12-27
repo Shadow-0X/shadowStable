@@ -10,6 +10,10 @@ struct HistoryView: View {
     private var noteError = State<String?>(initialValue: nil)
     @FocusState private var searching: Bool
 
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
     var body: some View {
         let entries = viewModel.filteredHistoryEntries
         VStack(alignment: .leading, spacing: workbenchInset < 25 ? 10 : 14) {
@@ -274,7 +278,7 @@ struct HistoryView: View {
         let location = place(entry)
         let result = verdict(entry)
         let comparison = baselineComparison(entry)
-        let note = entry.note ?? ""
+        let note = entry.displayNote ?? ""
         return Button {
             openDetails(entry)
         } label: {
@@ -351,7 +355,7 @@ struct HistoryView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Color.ssLine).frame(height: 1) }
         .accessibilityLabel([timestamp, entry.trigger.displayName, ip, comparison,
                              entry.ipChangedFromPrevious ? L10n.text("history.ipChanged") : nil,
-                             location, network(entry), result, entry.riskLabel, entry.note]
+                             location, network(entry), result, entry.riskLabel, entry.displayNote]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(L10n.text("ui.history.details") + " · " + L10n.text("history.edit"))
         .contextMenu {
@@ -435,7 +439,7 @@ struct HistoryView: View {
 
     private func openDetails(_ entry: IPHistoryEntry) {
         noteError.wrappedValue = nil
-        viewModel.historyNoteDraft = entry.note ?? ""
+        viewModel.historyNoteDraft = entry.displayNote ?? ""
         viewModel.editingHistoryEntry = entry
     }
 
@@ -516,7 +520,11 @@ struct HistoryView: View {
                 Button(L10n.text("action.cancel")) { viewModel.editingHistoryEntry = nil }
                     .keyboardShortcut(.cancelAction)
                 Button(L10n.text("action.save")) {
-                    saveNote(for: entry, note: viewModel.historyNoteDraft)
+                    if viewModel.historyNoteDraft == (entry.displayNote ?? "") {
+                        viewModel.editingHistoryEntry = nil
+                    } else {
+                        saveNote(for: entry, note: viewModel.historyNoteDraft)
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)

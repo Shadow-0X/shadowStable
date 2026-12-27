@@ -14,7 +14,7 @@
 
 ## 选择要守护的应用
 
-**Claude Desktop** 和 **Claude Code（CLI）** 各有独立开关。下图中两个目标都已启用，你也可以只选一个，或添加其他应用和命令行工具。shadowStable 独立维护，与 Anthropic 无隶属关系。
+**Claude Desktop** 和 **Claude Code（CLI）** 各有独立开关。下图中两个目标都已启用，你也可以只选一个，或添加其他应用和命令行工具。
 
 ![深色模式下的受控软件列表，Claude 桌面应用和 Claude Code 命令行工具各有独立开关](docs/images/targets-zh-Hans.png)
 
@@ -61,9 +61,9 @@
 
 下载版适用于 **Apple Silicon Mac，macOS 14 或更高版本**。应用采用本地 ad hoc 签名，未经 Apple 公证，macOS 可能阻止打开。建议从可信源码构建。
 
-**软件更新** · 1.3.9 用户请先从 [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases) 手动升级。自 1.3.10（18）起，可从菜单栏、「偏好设置」或「关于 shadowStable」检查正式版。默认关闭自动检查，开启后每天至多自动查询一次。GitHub 可见请求的来源 IP，应用不会发送设置或检测记录。
+**下载与更新**　从 [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases/latest) 下载 macOS 压缩包，或在菜单栏选择「检查更新」。自动检查默认关闭，开启后每天至多查询一次。GitHub 可见来源 IP，应用不会上传设置或检测记录。
 
-有新版时可查看说明、明天提醒或跳过该版本。下载前可核对正在运行的受控软件、风险锁定、设置保存和登录项。确认后由默认浏览器下载，不自动安装。保存工作并先关闭受控软件，保留旧版副本。手动替换期间，从退出到重新启动之间没有守护。
+浏览器下载完成后需手动安装。升级前请保存工作、关闭受控软件并备份旧版。**从退出旧版到重新启动期间，守护会中断。**
 
 从源码构建需 Swift 6，无第三方包依赖。
 
@@ -72,14 +72,14 @@
 ./scripts/build_app.sh
 ```
 
-构建后在访达打开 `dist/shadowStable.app`。从旧版升级前，请先保存工作并从菜单栏选择「退出应用」。同一数据目录里的旧规则可能在启动时立即生效。
+构建完成后，在访达中打开 `dist/shadowStable.app`。
 
 <details>
 <summary>构建选项、设置迁移和手动强退</summary>
 
 全新安装默认只监测，不自动强退。应用不从旧版的独立目录导入数据，也不建议手动复制旧配置。**若同一数据目录中的已有设置启用了自动强退，启动时就可能按规则关闭目标应用。** 已有设置中的目标列表若缺失、为空或无法解析，应用不会自动将默认目标纳入强退范围，请重新核对并选择目标。
 
-**升级到 1.3.10（18）** 时，请从菜单栏退出旧版。仅关闭窗口通常仍会在后台运行。将新版放到原路径，再从「关于 shadowStable」确认版本，检查登录项和守护状态。
+**升级到 1.3.11（19）** 时，请从菜单栏退出旧版。仅关闭窗口通常仍会在后台运行。将新版放到原路径，再从「关于 shadowStable」确认版本，检查登录项和守护状态。
 
 再次构建可加 `--output-dir DIR` 指定新目录。`--install` 另装到 `/Applications/shadowStable.app`。两处均拒绝覆盖。测试默认离线，`--device` 允许本机集成测试，`--live` 允许真实联网探测，两者独立。登录配置和真实测试子进程终止另有独立开关，见 `./scripts/test.sh --help`。
 
@@ -136,5 +136,3 @@ shadowStable 检测的是探测请求实际使用的公网出口。如果某个�
 ## 源码可见与许可
 
 shadowStable 采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)，自定义 SPDX 标识为 `LicenseRef-MITNC-1.0`。独立用户可按条款为自身目的使用、修改和商用。分发时须保留版权、许可声明及第 2 节限制，衍生作品也须遵守该限制。
-
-第 2 节排除 Anthropic、其关联方、代表其行事者，以及由其拥有、运营或控制且为其利益运行的系统。不得向被排除方转授或明知而提供本作品。独立用户仍可为自身目的选择 Claude 客户端，这不会授予 Anthropic 使用本作品的权利。应用不实施许可层面的技术封锁，也不为此上报会话。详见 [The Shop 官方原文](https://github.com/the-shop/mitnc/blob/main/LICENSE)。

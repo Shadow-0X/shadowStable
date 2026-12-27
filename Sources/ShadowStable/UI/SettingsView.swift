@@ -7,6 +7,10 @@ struct SettingsView: View {
     private var aiPreview = State(initialValue: "")
     private var managingAlerts = State(initialValue: false)
 
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -203,6 +207,11 @@ struct LocalAIPreview: View {
     private var saving = State(initialValue: false)
     private var failed = State(initialValue: false)
 
+    init(text: String, save: @escaping @MainActor (String) async throws -> Bool) {
+        self.text = text
+        self.save = save
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(L10n.text("ai.title"), systemImage: "lock.doc")
@@ -337,6 +346,10 @@ private struct SettingsTargetsView: View {
     private var confirmingReset = State(initialValue: false)
     private var removal = State<GuardTargetApp?>(initialValue: nil)
     private var manualQuit = State<AppViewModel.ManualQuitRequest?>(initialValue: nil)
+
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
 
     var body: some View {
         let targets = viewModel.settings.guardTargetApps

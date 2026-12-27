@@ -14,7 +14,7 @@ Protection separates the current exit IP from the last full check. Expand **Prot
 
 ## Choose which apps to protect
 
-**Claude Desktop** and **Claude Code (CLI)** have separate switches. You can also add other apps and command-line tools. This is an independent project with no affiliation to Anthropic.
+**Claude Desktop** and **Claude Code (CLI)** have separate switches. You can also add other apps and command-line tools.
 
 ![Protected apps in dark mode with separate switches for the Claude desktop app and Claude Code CLI](images/targets-en.png)
 
@@ -61,9 +61,9 @@ In Preferences, open **Local AI review**. Preview the summary and save it in a l
 
 The app requires **a Mac with Apple Silicon and macOS 14 or later**. It has a local ad hoc signature and has not been notarized by Apple. macOS may block it. We recommend building from trusted source.
 
-**Software Update** · Users on 1.3.9 need to upgrade manually from [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases). Starting with 1.3.10 (18), check for stable releases from the menu bar, Settings or About shadowStable. Automatic checks are off by default. If enabled, they run at most once a day. GitHub sees the source IP. Settings and reports stay on your Mac.
+**Downloads and updates**　Get the macOS archive from [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases/latest) or choose **Check for Updates** in the menu bar. Automatic checks are off by default and run at most once a day when enabled. GitHub sees your public IP. Settings and reports stay on your Mac.
 
-Review the release notes, request a reminder tomorrow or skip a version. Before downloading, review running targets, locks, unsaved settings and the login item. Confirm to download in your browser. Save work, close protected apps and keep a backup before installing manually. Protection stops between quitting and relaunching.
+Download in your browser and install manually. Save your work, quit protected apps and back up the old version first. **Protection stops between quitting and relaunching shadowStable.**
 
 Building requires Swift 6. There are no third-party package dependencies.
 
@@ -72,14 +72,14 @@ Building requires Swift 6. There are no third-party package dependencies.
 ./scripts/build_app.sh
 ```
 
-After building, open `dist/shadowStable.app` in Finder. Before upgrading, save your work and choose **Quit** from the menu bar. Existing rules in the same data directory may take effect at launch.
+After building, open `dist/shadowStable.app` in Finder.
 
 <details>
 <summary>Build options, existing settings and manual force quit</summary>
 
 On a fresh install, monitoring is on and automatic force quit is off. The app does not import data from a separate directory used by an older version. Avoid copying old settings manually. **If existing settings in the same data directory enable automatic force quit, your rules can close selected apps as soon as shadowStable starts.** A missing, empty or unreadable target list in those settings does not authorize force quit for the default apps. Review and select your targets again.
 
-**To upgrade to 1.3.10 (18)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
+**To upgrade to 1.3.11 (19)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
 
 Use `--output-dir DIR` for a fresh output location. Add `--install` to also install at `/Applications/shadowStable.app`. The script refuses to overwrite either copy. Tests run offline by default. The independent flags `--device` and `--live` allow machine-specific checks and external probes respectively. See `./scripts/test.sh --help` for the separate login plist and child termination tests.
 
@@ -136,5 +136,3 @@ Open the relevant History entry to see a linked action. The Actions list also co
 ## Source-available license
 
 shadowStable uses the [MIT + NO CLAUDE License (MITNC-1.0)](../LICENSE), with the custom SPDX identifier `LicenseRef-MITNC-1.0`. Independent users may use and modify the work for their own purposes, including commercial use, subject to the terms. Keep the copyright and permission notices and Section 2 with redistributed copies. Section 2 also applies to derivatives.
-
-Section 2 excludes Anthropic, its affiliates, those acting on their behalf and systems they own, operate or control when those systems run for their benefit. Do not sublicense or knowingly provide the work to excluded parties. Independent users may still choose a Claude client for their own purposes. This grants Anthropic no rights to the work. The app does not enforce the license through technical blocks or session reporting. See [The Shop’s official text](https://github.com/the-shop/mitnc/blob/main/LICENSE).

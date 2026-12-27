@@ -823,7 +823,8 @@ public actor PassiveMonitor {
         timerGeneration &+= 1
         let session = timerGeneration
         timer.setEventHandler { [weak self] in
-            Task { await self?.handleTimerTick(session: session) }
+            guard let monitor = self else { return }
+            Task { await monitor.handleTimerTick(session: session) }
         }
         resourceBox.setTimer(timer)
         timer.resume()

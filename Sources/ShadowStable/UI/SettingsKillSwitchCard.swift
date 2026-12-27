@@ -4,6 +4,10 @@ struct SettingsKillSwitchCard: View {
     @Bindable var viewModel: AppViewModel
     private var confirmEnable = State(initialValue: false)
 
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
     var body: some View {
         if viewModel.showsGuardLock {
             lock

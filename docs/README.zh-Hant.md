@@ -14,7 +14,7 @@
 
 ## 選擇要防護的應用程式
 
-**Claude Desktop** 與 **Claude Code（CLI）** 各有獨立開關，也可加入其他應用程式或命令列工具。shadowStable 為獨立專案，與 Anthropic 無隸屬關係。
+**Claude Desktop** 與 **Claude Code（CLI）** 各有獨立開關，也可加入其他應用程式或命令列工具。
 
 ![深色模式下的受控軟體清單，Claude 桌面版和 Claude Code 命令列工具各有獨立開關](images/targets-zh-Hant.png)
 
@@ -61,9 +61,9 @@
 
 下載版適用於 **Apple Silicon Mac，macOS 14 或更新版本**。應用程式採用本機 ad hoc 簽章，未經 Apple 公證，macOS 可能阻擋開啟。建議使用可信的原始碼建置。
 
-**軟體更新** · 1.3.9 使用者請先從 [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases) 手動升級。自 1.3.10（18）起，可以從選單列、「偏好設定」或「關於 shadowStable」檢查正式版。自動檢查預設關閉，啟用後每天最多自動查詢一次。GitHub 可看見來源 IP，應用程式不會傳送設定或檢測記錄。
+**下載與更新**　從 [GitHub Releases](https://github.com/Shadow-0X/shadowStable/releases/latest) 下載 macOS 壓縮檔，或從選單列選擇「檢查更新」。自動檢查預設關閉，啟用後每天最多查詢一次。GitHub 可見來源 IP，應用程式不會上傳設定或檢測記錄。
 
-有新版本時可查看說明、明天提醒或略過此版本。下載前可確認執行中的受控軟體、風險鎖定、設定儲存狀態和登入項目。確認後透過預設瀏覽器下載，須手動安裝。請先儲存工作、關閉受控軟體並保留舊版副本。從結束舊版到啟動新版期間沒有防護。
+瀏覽器下載完成後需手動安裝。升級前請儲存工作、關閉受控軟體並備份舊版。**從結束舊版到重新啟動期間，防護會中斷。**
 
 從原始碼建置需要 Swift 6，無第三方套件相依性。
 
@@ -72,14 +72,14 @@
 ./scripts/build_app.sh
 ```
 
-建置後在 Finder 開啟 `dist/shadowStable.app`。從舊版升級前，請先儲存工作並從選單列結束應用程式。同一資料目錄中的舊規則可能在啟動時立即生效。
+建置完成後，在 Finder 中開啟 `dist/shadowStable.app`。
 
 <details>
 <summary>建置選項、設定移轉與手動強制結束</summary>
 
 全新安裝預設只監測，不會自動強制結束程式。應用程式不會從舊版的獨立目錄匯入資料，也不建議手動複製舊設定。**若同一資料目錄中的既有設定已開啟自動強制結束，啟動時就可能依規則結束目標程式。** 若既有設定中的目標清單缺漏、為空或無法解析，系統不會自動授權強制結束預設程式，請重新核對並選擇目標。
 
-**升級至 1.3.10（18）** 時，請從選單列結束舊版。只關閉視窗通常仍會在背景執行。將新版放在原路徑，再從「關於 shadowStable」確認版本，檢查登入項目與防護狀態。
+**升級至 1.3.11（19）** 時，請從選單列結束舊版。只關閉視窗通常仍會在背景執行。將新版放在原路徑，再從「關於 shadowStable」確認版本，檢查登入項目與防護狀態。
 
 再次建置可加上 `--output-dir DIR` 指定新目錄。`--install` 另安裝至 `/Applications/shadowStable.app`。兩處都拒絕覆寫。測試預設離線，`--device` 允許本機整合測試，`--live` 允許實際連網探測，兩者分開啟用。登入設定檔與實際終止測試子程序另有獨立選項，請見 `./scripts/test.sh --help`。
 
@@ -136,5 +136,3 @@ shadowStable 偵測的是探測請求實際使用的公用 IP。若應用程式�
 ## 原始碼可見與授權
 
 shadowStable 採用 [MIT + NO CLAUDE License (MITNC-1.0)](../LICENSE)，自訂 SPDX 識別碼為 `LicenseRef-MITNC-1.0`。獨立使用者可依條款為自身目的使用、修改及商用。散布時須保留著作權、授權聲明及第 2 節限制，衍生作品也須遵守該限制。
-
-第 2 節排除 Anthropic、其關係企業、代表其行事者，以及由其擁有、營運或控制且為其利益運作的系統。不得向被排除方轉授權或在知情下提供本作品。獨立使用者仍可為自身目的選用 Claude 用戶端，這不會授予 Anthropic 使用本作品的權利。應用程式不會為執行授權條款而採取技術封鎖或回傳工作階段資料。詳見 [The Shop 官方原文](https://github.com/the-shop/mitnc/blob/main/LICENSE)。

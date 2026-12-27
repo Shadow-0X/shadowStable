@@ -9,6 +9,11 @@ struct OverviewView: View {
     private var setup = State(initialValue: false)
     private var showIdentity = State(initialValue: false)
 
+    init(viewModel: AppViewModel, focusChecks: Bool) {
+        self.viewModel = viewModel
+        self.focusChecks = focusChecks
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {

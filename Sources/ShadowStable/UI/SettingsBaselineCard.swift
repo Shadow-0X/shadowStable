@@ -5,6 +5,10 @@ struct SettingsBaselineCard: View {
     private var editingBaseline = State(initialValue: false)
     private var editingRanges = State(initialValue: false)
 
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
     var body: some View {
         let settings = viewModel.settings
         VStack(alignment: .leading, spacing: 10) {

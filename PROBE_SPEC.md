@@ -1,8 +1,6 @@
 # shadowStable 网络探测与守护规格
 
-适用于 shadowStable 1.3.10（18），Apple Silicon、macOS 14 及以上版本。探测仅读取系统网络配置，不改动 DNS、代理、路由、hosts 或钥匙串。应用会发出真实网络请求，保存本地记录。自动强退和登录启动是另外两项可选操作。
-
-本项目按 [MITNC-1.0](LICENSE) 提供可见源码。第 2 节对 Anthropic 等被排除方的许可限制不构成对独立用户使用 Claude 客户端的全面禁令。探测不执行许可封锁，也不为此采集或上报会话。详见 [The Shop 官方原文](https://github.com/the-shop/mitnc/blob/main/LICENSE)。
+适用于 shadowStable 1.3.11（19），Apple Silicon、macOS 14 及以上版本。探测仅读取系统网络配置，不改动 DNS、代理、路由、hosts 或钥匙串。应用会发出真实网络请求，保存本地记录。自动强退和登录启动是另外两项可选操作。
 
 ## 1. 检查范围
 
@@ -65,7 +63,7 @@ UDP 项取最先收到的有效 STUN 公网 IPv4，与本轮选中的 HTTPS Trac
 
 | 用途 | 请求目标 |
 | --- | --- |
-| Claude Trace | `claude.ai`、`claude.com`、`www.anthropic.com`、`api.anthropic.com`、`console.anthropic.com`、`platform.claude.com`、`code.claude.com`、`challenges.cloudflare.com`、`hcaptcha.com` 的 `/cdn-cgi/trace` |
+| Claude Trace | `claude.ai`、`claude.com`、服务商官网、Claude API、Claude 控制台、`platform.claude.com`、`code.claude.com`、`challenges.cloudflare.com`、`hcaptcha.com` 的 `/cdn-cgi/trace` |
 | 跨服务对照 | `chatgpt.com`、`api.openai.com`、`auth.openai.com` 的 Trace。HEAD 访问 `gemini.google.com`、`aistudio.google.com`、`generativelanguage.googleapis.com` |
 | 依赖连通性 | HEAD 访问 `statsigapi.net`、`api.statsig.com`、`o1158394.ingest.sentry.io`、`api.intercom.io`、`api.segment.io`、`cdn.usefathom.com`、`js.stripe.com/v3/`、`api.stripe.com` |
 | 服务状态 | `status.claude.com/api/v2/status.json`，回退至 `ip.net.coffee/claude/status.json` |

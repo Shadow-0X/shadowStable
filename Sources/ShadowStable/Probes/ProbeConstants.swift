@@ -8,8 +8,8 @@ public enum ProbeConstants {
         return value.isEmpty ? fallback : value
     }
 
-    public static let appVersion = versionField("CFBundleShortVersionString", fallback: "1.3.10")
-    static let buildNumber = versionField("CFBundleVersion", fallback: "18")
+    public static let appVersion = versionField("CFBundleShortVersionString", fallback: "1.3.11")
+    static let buildNumber = versionField("CFBundleVersion", fallback: "19")
     static let diagnosticVersion = "\(appVersion) (\(buildNumber))"
 
     public static let userAgent =
@@ -43,6 +43,10 @@ public enum ProbeConstants {
         QuickEndpoint(label: "ipv4.icanhazip.com", urlString: "https://ipv4.icanhazip.com", isTrace: false)
     ]
 
+    static let claudeAPIHost = "api.anthropic.com"
+    static let claudeWebsiteHost = "www.anthropic.com"
+    static let claudeConsoleHost = "console.anthropic.com"
+
     /// 9 verified Cloudflare Trace endpoints for Claude exit + split-routing parity.
     public struct TraceTarget: Sendable {
         public let host: String
@@ -53,9 +57,9 @@ public enum ProbeConstants {
     public static let claudeTraceTargets: [TraceTarget] = [
         TraceTarget(host: "claude.ai", urlString: "https://claude.ai/cdn-cgi/trace", isCore: true),
         TraceTarget(host: "claude.com", urlString: "https://claude.com/cdn-cgi/trace", isCore: false),
-        TraceTarget(host: "www.anthropic.com", urlString: "https://www.anthropic.com/cdn-cgi/trace", isCore: false),
-        TraceTarget(host: "api.anthropic.com", urlString: "https://api.anthropic.com/cdn-cgi/trace", isCore: true),
-        TraceTarget(host: "console.anthropic.com", urlString: "https://console.anthropic.com/cdn-cgi/trace", isCore: false),
+        TraceTarget(host: claudeWebsiteHost, urlString: "https://\(claudeWebsiteHost)/cdn-cgi/trace", isCore: false),
+        TraceTarget(host: claudeAPIHost, urlString: "https://\(claudeAPIHost)/cdn-cgi/trace", isCore: true),
+        TraceTarget(host: claudeConsoleHost, urlString: "https://\(claudeConsoleHost)/cdn-cgi/trace", isCore: false),
         TraceTarget(host: "platform.claude.com", urlString: "https://platform.claude.com/cdn-cgi/trace", isCore: false),
         TraceTarget(host: "code.claude.com", urlString: "https://code.claude.com/cdn-cgi/trace", isCore: false),
         TraceTarget(host: "challenges.cloudflare.com", urlString: "https://challenges.cloudflare.com/cdn-cgi/trace", isCore: true),
@@ -77,7 +81,6 @@ public enum ProbeConstants {
     ]
 
     /// 8 verified Claude auth/payment/telemetry dependencies.
-    /// Strictly excludes global-NXDOMAIN hosts (`statsig.anthropic.com`, `a-cdn.claude.ai`).
     public struct DependencyTarget: Sendable, Equatable {
         public let host: String
         public let urlString: String

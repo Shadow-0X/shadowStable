@@ -79,14 +79,14 @@ public final class NotificationService: NSObject, UNUserNotificationCenterDelega
         configureIfPossible()
 
         let content = UNMutableNotificationContent()
-        content.body = record.reason
+        content.body = L10n.serviceText(record.reason)
         if !record.failedApps.isEmpty && record.terminatedApps.isEmpty {
             content.title = L10n.text("notice.failed")
             content.subtitle = L10n.text("notice.notClosed", record.failedSummary)
         } else if !record.failedApps.isEmpty {
             content.title = L10n.text("notice.partial")
             content.subtitle = L10n.text("notice.notClosed", record.failedSummary)
-            content.body = L10n.text("notice.closed", record.terminatedSummary) + "\n" + record.reason
+            content.body = L10n.text("notice.closed", record.terminatedSummary) + "\n" + L10n.serviceText(record.reason)
         } else if record.terminatedApps.isEmpty {
             content.title = L10n.text("notice.triggered")
             content.subtitle = L10n.text("notice.idle")
@@ -127,7 +127,7 @@ public final class NotificationService: NSObject, UNUserNotificationCenterDelega
         } else {
             content.title = L10n.text("notice.done")
             content.subtitle = record.terminatedSummary
-            content.body = record.reason
+            content.body = L10n.serviceText(record.reason)
         }
 
         let request = UNNotificationRequest(

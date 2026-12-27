@@ -5,6 +5,11 @@ struct CheckGroups: View {
     let report: StabilityReport
     private var editing = State<CheckItemResult?>(initialValue: nil)
 
+    init(viewModel: AppViewModel, report: StabilityReport) {
+        self.viewModel = viewModel
+        self.report = report
+    }
+
     var body: some View {
         // A new report reopens failed categories. Individual check disclosures
         // keep their existing selection in the view model across reports.
@@ -36,6 +41,13 @@ private struct CheckGroupList: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var overrides = State(initialValue: [CheckCategory: Bool]())
     private var revealed = State(initialValue: Set<CheckCategory>())
+
+    init(viewModel: AppViewModel, checks: [CheckItemResult],
+         edit: @escaping (CheckItemResult) -> Void) {
+        self.viewModel = viewModel
+        self.checks = checks
+        self.edit = edit
+    }
 
     private func action(_ item: CheckItemResult) -> CheckAlertRule.Action {
         viewModel.settings.checkAlerts[item.id]?.action(for: item) ?? .normal
@@ -121,7 +133,7 @@ private struct CheckGroupList: View {
     }
 
     private func pinnedTitle(_ item: CheckItemResult) -> String {
-        let title = item.title + " · " + item.status.displayName
+        let title = item.displayTitle + " · " + item.status.displayName
         if let time = item.latencyMs, let limit = viewModel.settings.checkAlerts[item.id]?.overMS, time > limit {
             return title + " · \(time) ms > \(limit) ms"
         }
@@ -166,9 +178,9 @@ private struct CheckGroupList: View {
                     .foregroundStyle(muted ? Color.ssMuted : item.status.color)
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(item.title)
+                    .accessibilityLabel(item.displayTitle)
                     .accessibilityValue(item.status.displayName)
-                    .help("\(item.title) · \(item.status.displayName) · \(item.value)")
+                    .help("\(item.displayTitle) · \(item.status.displayName) · \(item.displayValue)")
                 }
             }
         }
@@ -249,7 +261,7 @@ private struct CheckGroupList: View {
                     Label(item.status.displayName, systemImage: item.status.symbolName)
                         .foregroundStyle(item.status.color)
                         .fixedSize()
-                    Text(item.title)
+                    Text(item.displayTitle)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color.ssPrimary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -262,13 +274,13 @@ private struct CheckGroupList: View {
                     }
                 }
                 .frame(minHeight: 28)
-                Text(item.value)
+                Text(item.displayValue)
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(Color.ssPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                if expanded && !item.detail.isEmpty {
-                    Text(item.detail)
+                if expanded && !item.displayDetail.isEmpty {
+                    Text(item.displayDetail)
                         .foregroundStyle(Color.ssSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
@@ -284,9 +296,9 @@ private struct CheckGroupList: View {
                 .foregroundStyle(Color.ssAccent)
                 .disabled(!viewModel.canEditCheckAlerts)
                 .help(L10n.text("alerts.edit"))
-                .accessibilityLabel(item.title + " · " + L10n.text("alerts.edit"))
+                .accessibilityLabel(item.displayTitle + " · " + L10n.text("alerts.edit"))
             }
-            if !item.detail.isEmpty {
+            if !item.displayDetail.isEmpty {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
                         if expanded {
@@ -303,7 +315,7 @@ private struct CheckGroupList: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.ssAccent)
                 .help(L10n.text("overview.detail"))
-                .accessibilityLabel(item.title + " · " + L10n.text("overview.detail"))
+                .accessibilityLabel(item.displayTitle + " · " + L10n.text("overview.detail"))
                 .accessibilityValue(disclosureState(expanded))
             }
             Menu { copyActions(item) } label: {
@@ -313,7 +325,7 @@ private struct CheckGroupList: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .frame(width: 28, height: 28)
-            .accessibilityLabel(L10n.text("ui.checks.copy", item.title))
+            .accessibilityLabel(L10n.text("ui.checks.copy", item.displayTitle))
         }
         .font(.system(size: 12))
         .padding(.leading, 28)
@@ -324,11 +336,11 @@ private struct CheckGroupList: View {
     @ViewBuilder
     private func copyActions(_ item: CheckItemResult) -> some View {
         Button(L10n.text("overview.copyValue")) {
-            viewModel.copyToClipboard(item.value, label: item.title)
+            viewModel.copyToClipboard(item.displayValue, label: item.displayTitle)
         }
-        if !item.detail.isEmpty {
+        if !item.displayDetail.isEmpty {
             Button(L10n.text("overview.copyDetails")) {
-                viewModel.copyToClipboard("\(item.title): \(item.value) — \(item.detail)", label: L10n.text("overview.detail"))
+                viewModel.copyToClipboard("\(item.displayTitle): \(item.displayValue) — \(item.displayDetail)", label: L10n.text("overview.detail"))
             }
         }
     }

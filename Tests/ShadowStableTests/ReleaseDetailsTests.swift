@@ -6,6 +6,57 @@ import Testing
 struct ReleaseDetailsTests {
     private let current = "/Applications/shadowStable.app/Contents/MacOS/shadowStable"
 
+    @Test("Endpoint labels preserve the network request and the failure evidence")
+    func endpointLabels() throws {
+        let api = try #require(ProbeConstants.claudeTraceTargets.first { $0.host == ProbeConstants.claudeAPIHost })
+        #expect(api.isCore && URL(string: api.urlString)?.host == api.host)
+        let timeout = StabilityProbeService.TraceProbeOutcome(
+            index: 0, target: api, trace: nil, statusCode: nil, latencyMs: 900, errorDescription: "timeout"
+        )
+        let service = StabilityProbeService()
+        let split = service.buildSplitConsistencyCheck(traceResults: [timeout], ipInfoData: nil, primaryIP: nil)
+        let latency = service.buildClaudeCoreLatencyCheck(traceResults: [timeout])
+        #expect(split.failureReason == .unreachable)
+        for result in [split, latency] {
+            #expect(result.status == .fail)
+            #expect(result.detail.contains("Claude API") && result.detail.contains("timeout"))
+            #expect(!result.detail.contains(api.host))
+        }
+        let target = try #require(GuardTargetApp.defaultTargets.first)
+        #expect(target.bundleIdentifier == GuardTargetApp.claudeDesktopID)
+        #expect(target.identifierSummary == "/Applications/Claude.app")
+        #expect(target.matchesSameIdentity(as: GuardTargetApp(displayName: "Renamed", bundleIdentifier: target.bundleIdentifier)))
+    }
+
+    @Test("Old reports use current labels in details, notes and menu alerts without rewriting stored evidence")
+    @MainActor
+    func restoredServiceLabels() throws {
+        let name = String(ProbeConstants.claudeAPIHost.split(separator: ".")[1])
+        let hosts = [ProbeConstants.claudeAPIHost, ProbeConstants.claudeConsoleHost, ProbeConstants.claudeWebsiteHost]
+        let original = hosts.joined(separator: " · ") + " · 412 ms"
+        let archived = [
+            "id": "claude.official_status", "category": "claude_reachability", "status": "warn",
+            "title": name.capitalized + " service status", "value": name.uppercased() + " API", "detail": original
+        ]
+        let item = try JSONDecoder().decode(CheckItemResult.self, from: JSONSerialization.data(withJSONObject: archived))
+        let report = StabilityReport(trigger: .appOpen, snapshot: IPSnapshot(ipv4: nil), checks: [item],
+                                     overallVerdict: .caution, summary: "", ipChangedFromPrevious: false,
+                                     matchesBaseline: nil, durationMs: 412)
+        let menu = StatusBarController.MenuAlerts(report: report, rules: [:])
+        let title = try #require(menu.summaryLine?.text)
+        let row = report.toHistoryEntry(note: original)
+        #expect(menu.verdict == .caution && title.contains(item.displayTitle))
+        #expect(item.displayDetail == ["Claude API", L10n.text("service.console"), L10n.text("service.website"), "412 ms"].joined(separator: " · "))
+        #expect(row.displayNote == item.displayDetail && row.note == original)
+        #expect(item.detail == original && item.title == archived["title"])
+        for text in [item.displayTitle, item.displayValue, item.displayDetail, title] {
+            #expect(!text.lowercased().contains(name))
+        }
+        for language in L10n.Language.allCases {
+            #expect(!L10n.table(for: language).values.contains { $0.lowercased().contains(name) })
+        }
+    }
+
     @Test("Alert preferences cover every built-in check once and isolate malformed entries")
     func alertCatalog() throws {
         let all = CheckCategory.allCases.flatMap(\.alertIDs)
@@ -80,9 +131,9 @@ struct ReleaseDetailsTests {
             enableLaunchGateObserver: false
         )
         let summary = model.buildSanitizedDiagnosticSummary()
-        #expect(ProbeConstants.appVersion == "1.3.10")
-        #expect(ProbeConstants.buildNumber == "18")
-        #expect(ProbeConstants.diagnosticVersion == "1.3.10 (18)")
+        #expect(ProbeConstants.appVersion == "1.3.11")
+        #expect(ProbeConstants.buildNumber == "19")
+        #expect(ProbeConstants.diagnosticVersion == "1.3.11 (19)")
         #expect(summary.contains("v\(ProbeConstants.appVersion) (\(ProbeConstants.buildNumber))"))
         #expect(!summary.contains(directory.path))
         #expect(ProbeConstants.userAgent.hasSuffix("shadowStable/\(ProbeConstants.appVersion)"))

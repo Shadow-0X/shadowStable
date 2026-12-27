@@ -566,9 +566,9 @@ public enum RiskConsensusEvaluator {
     private static func formatIPPureToken(_ pure: IPPureInfo) -> String {
         let kind: String
         switch pure.isResidential {
-        case true: kind = L10n.text("type.home")
-        case false: kind = L10n.text("type.other")
-        case nil: kind = L10n.text("common.unknown")
+        case .some(true): kind = L10n.text("type.home")
+        case .some(false): kind = L10n.text("type.other")
+        case .none: kind = L10n.text("common.unknown")
         }
         let broadcastTag = (pure.isBroadcast == true) ? L10n.text("type.broadcastTag") : ""
         let fraudTag = pure.fraudScore.map { "(fraud \(Int($0.rounded())))" } ?? ""

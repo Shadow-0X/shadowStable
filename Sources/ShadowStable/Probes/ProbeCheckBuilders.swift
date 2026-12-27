@@ -956,12 +956,12 @@ extension StabilityProbeService {
     // 15. claude.core_latency (Check 16 built by DependencyCheckEvaluator)
     internal func buildClaudeCoreLatencyCheck(traceResults: [TraceProbeOutcome]) -> CheckItemResult {
         let claudeAI = traceResults.first(where: { $0.target.host == "claude.ai" })
-        let apiAnthropic = traceResults.first(where: { $0.target.host == "api.anthropic.com" })
-        let wwwAnthropic = traceResults.first(where: { $0.target.host == "www.anthropic.com" })
+        let apiProbe = traceResults.first(where: { $0.target.host == ProbeConstants.claudeAPIHost })
+        let siteProbe = traceResults.first(where: { $0.target.host == ProbeConstants.claudeWebsiteHost })
 
         let claudeOK = claudeAI?.trace != nil
-        let apiOK = apiAnthropic?.trace != nil
-        let wwwOK = wwwAnthropic?.trace != nil
+        let apiOK = apiProbe?.trace != nil
+        let wwwOK = siteProbe?.trace != nil
 
         func fmt(_ name: String, _ outcome: TraceProbeOutcome?) -> String {
             if outcome?.trace != nil, let ms = outcome?.latencyMs {
@@ -972,12 +972,12 @@ extension StabilityProbeService {
 
         let detail = [
             fmt("claude.ai", claudeAI),
-            fmt("api.anthropic.com", apiAnthropic),
-            fmt("www.anthropic.com", wwwAnthropic)
+            fmt(ProbeConstants.claudeAPIHost, apiProbe),
+            fmt(ProbeConstants.claudeWebsiteHost, siteProbe)
         ].joined(separator: " · ")
 
         if !claudeOK || !apiOK {
-            let incomplete = [claudeAI, apiAnthropic].allSatisfy { $0?.trace != nil || $0?.respondedWithoutTrace == true }
+            let incomplete = [claudeAI, apiProbe].allSatisfy { $0?.trace != nil || $0?.respondedWithoutTrace == true }
             return CheckItemResult(
                 id: "claude.core_latency",
                 category: .claudeReachability,
@@ -985,7 +985,7 @@ extension StabilityProbeService {
                 status: incomplete ? .warn : .fail,
                 value: incomplete ? L10n.text("latency.incomplete") : L10n.text("latency.unavailable"),
                 detail: detail,
-                latencyMs: claudeAI?.latencyMs ?? apiAnthropic?.latencyMs
+                latencyMs: claudeAI?.latencyMs ?? apiProbe?.latencyMs
             )
         }
 
@@ -1002,7 +1002,7 @@ extension StabilityProbeService {
         }
 
         let cMs = claudeAI?.latencyMs ?? 0
-        let aMs = apiAnthropic?.latencyMs ?? 0
+        let aMs = apiProbe?.latencyMs ?? 0
         return CheckItemResult(
             id: "claude.core_latency",
             category: .claudeReachability,

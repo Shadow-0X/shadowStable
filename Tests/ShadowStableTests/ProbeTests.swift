@@ -34,7 +34,7 @@ struct ProbeTests {
         #expect(ProbeConstants.claudeDependencyTargets.count == 8)
         let depHosts = Set(ProbeConstants.claudeDependencyTargets.map(\.host))
         // Strictly exclude known global NXDOMAIN hosts
-        #expect(!depHosts.contains("statsig.anthropic.com"))
+        #expect(!depHosts.contains(ProbeConstants.claudeAPIHost.replacingOccurrences(of: "api.", with: "statsig.")))
         #expect(!depHosts.contains("a-cdn.claude.ai"))
         #expect(depHosts.contains("statsigapi.net"))
         #expect(depHosts.contains("api.statsig.com"))
@@ -563,7 +563,7 @@ struct ProbeTests {
         let cleanChecks: [CheckItemResult] = [
             CheckItemResult(id: "ip.claude_exit", category: .ipIdentity, title: "Claude 出口 IP", status: .pass, value: "192.0.2.69"),
             CheckItemResult(id: "ip.cn_direct_ref", category: .ipIdentity, title: "国内站点分流参考", status: .info, value: "192.0.2.69"),
-            CheckItemResult(id: "claude.official_status", category: .claudeReachability, title: "Anthropic 官方服务状态", status: .info, value: "minor"),
+            CheckItemResult(id: "claude.official_status", category: .claudeReachability, title: "Claude 服务状态", status: .info, value: "minor"),
             CheckItemResult(id: "local.timezone_locale", category: .localEnv, title: "本机时区与语言参考", status: .info, value: "Asia/Tokyo (UTC+9)")
         ]
 
@@ -574,7 +574,10 @@ struct ProbeTests {
             ipChangedFromPrevious: false
         )
         #expect(readyResult.verdict == .ready)
-        #expect(readyResult.summary.contains(expectedTranslation("适合启动 Claude", "適合啟動 Claude", "можно запускать Claude", "Claude is ready to launch")))
+        #expect(readyResult.summary.contains("192.0.2.69"))
+        #expect(readyResult.summary.contains(expectedTranslation(
+            "通过 1 项 · 参考 3 项", "通過 1 項 · 參考 3 項", "Пройдено 1 · Справочно 3", "1 passed · 3 informational"
+        )))
 
         // Caution on warn (e.g., local proxy active)
         let warnChecks = cleanChecks + [
@@ -1193,7 +1196,7 @@ struct ProbeTests {
         )
         let cases: [(ip: String?, restrictedHosts: Set<String>, restrictedChecks: [String])] = [
             (ipv6, ["claude.ai"], ["ip.claude_exit", "ip.split_consistency"]),
-            (ipv6, ["api.anthropic.com"], ["ip.split_consistency"]),
+            (ipv6, [ProbeConstants.claudeAPIHost], ["ip.split_consistency"]),
             (ipv6, ["chatgpt.com"], ["ip.multi_service_anchors"]),
             (ipv6, ["gemini.google.com"], ["ip.multi_service_anchors"]),
             (ipv6, [], []),

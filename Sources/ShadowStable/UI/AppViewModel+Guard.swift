@@ -151,7 +151,7 @@ extension AppViewModel {
 
     internal func recordImmediateAction(_ record: GuardActionRecord, settings: AppSettings, previousIP: String?) {
         guard !isShuttingDown, !record.terminatedApps.isEmpty || !record.failedApps.isEmpty else { return }
-        var details = [L10n.text("ui.receipt.title"), record.reason]
+        var details = [L10n.text("ui.receipt.title"), L10n.serviceText(record.reason)]
         if !record.terminatedApps.isEmpty { details.append(L10n.text("note.closed", record.terminatedSummary)) }
         if !record.failedApps.isEmpty { details.append(L10n.text("note.failed", record.failedSummary)) }
         // Keep the exported timeline ID independent of the private action ID.

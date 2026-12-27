@@ -205,6 +205,10 @@ private struct SidebarStyle: ButtonStyle {
     let active: Bool
     private var hovered = State(initialValue: false)
 
+    init(active: Bool) {
+        self.active = active
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(active ? Color.ssAccent : Color.ssSecondary)

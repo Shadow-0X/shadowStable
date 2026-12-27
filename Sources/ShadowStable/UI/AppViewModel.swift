@@ -62,7 +62,7 @@ public final class AppViewModel {
     @ObservationIgnored internal var lastActionInstant: ContinuousClock.Instant?
     @ObservationIgnored internal var pendingRiskDecisions = 0
     public var isGuardTripped: Bool { tripReasons.reason != nil }
-    public var guardTripReason: String? { tripReasons.reason }
+    public var guardTripReason: String? { tripReasons.reason.map(L10n.serviceText) }
     public internal(set) var guardTrippedAt: Date?
     public var isGuardTrippedByBaselineOnly: Bool {
         tripReasons.baseline != nil && tripReasons.risk == nil && tripReasons.disconnect == nil

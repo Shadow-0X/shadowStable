@@ -28,6 +28,7 @@ struct UpdateTests {
         let stable = try #require(ReleaseVersion("1.3.10"))
         #expect(try #require(ReleaseVersion("1.3.9")) < stable)
         #expect(try #require(ReleaseVersion("1.3.10")) == stable)
+        #expect(try #require(ReleaseVersion("1.3.11")) > stable)
         #expect(try #require(ReleaseVersion("1.4.0")) > stable)
         #expect(try #require(ReleaseVersion("2.0.0")) > stable)
         for value in ["", "1", "1.3.", "1.3.01", "v1.3.9", "1.3.9/", "1.03.9", "1.2.-1",

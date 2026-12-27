@@ -133,7 +133,7 @@ public enum CheckCategory: String, Codable, Sendable, CaseIterable, Identifiable
     }
 }
 
-/// Overall launch readiness verdict for starting Claude.
+/// Overall verdict for the network checks.
 public enum OverallVerdict: String, Codable, Sendable, CaseIterable, Hashable {
     case ready
     case caution
@@ -192,6 +192,16 @@ public struct CheckItemResult: Codable, Sendable, Identifiable, Equatable, Hasha
     public let latencyMs: Int?
     public let failureReason: FailureReason?
 
+    var displayTitle: String {
+        switch id {
+        case "claude.official_status", "ip.split_consistency": return L10n.text("probe.\(id).title")
+        default: return L10n.serviceText(title)
+        }
+    }
+
+    var displayValue: String { L10n.serviceText(value) }
+    var displayDetail: String { L10n.serviceText(detail) }
+
     public init(
         id: String = UUID().uuidString,
         category: CheckCategory,
@@ -207,7 +217,7 @@ public struct CheckItemResult: Codable, Sendable, Identifiable, Equatable, Hasha
         self.title = title
         self.status = status
         self.value = value
-        self.detail = detail
+        self.detail = L10n.serviceText(detail)
         self.latencyMs = latencyMs
         self.failureReason = failureReason
     }
@@ -579,6 +589,7 @@ public struct IPHistoryEntry: Codable, Sendable, Identifiable, Equatable, Hashab
     public let matchesBaseline: Bool?
     public let ipChangedFromPrevious: Bool
     public var note: String?
+    var displayNote: String? { note.map(L10n.serviceText) }
     var guardActionID: UUID?
 
     public init(
@@ -686,12 +697,14 @@ public struct GuardTargetApp: Codable, Sendable, Identifiable, Equatable, Hashab
         self.isEnabled = isEnabled
     }
 
+    static let claudeDesktopID = "com.anthropic.claudefordesktop"
+
     /// Stable default protected targets: Claude Desktop & Claude Code CLI.
     public static let defaultTargets: [GuardTargetApp] = [
         GuardTargetApp(
             id: UUID(uuidString: "A60C6A1B-7B40-4A42-9E15-942B37E4C001")!,
             displayName: "Claude",
-            bundleIdentifier: "com.anthropic.claudefordesktop",
+            bundleIdentifier: claudeDesktopID,
             processName: "Claude",
             appBundlePath: "/Applications/Claude.app",
             isEnabled: true
@@ -709,6 +722,9 @@ public struct GuardTargetApp: Codable, Sendable, Identifiable, Equatable, Hashab
     /// Compact technical descriptor displayed in Settings.
     public var identifierSummary: String {
         if let bundleID = bundleIdentifier {
+            if bundleID.lowercased() == Self.claudeDesktopID {
+                return appBundlePath ?? "Claude Desktop"
+            }
             return bundleID
         }
         if let proc = processName {
