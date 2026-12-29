@@ -247,8 +247,8 @@ struct HistoryView: View {
                 HStack(spacing: 0) {
                     Text(L10n.text("history.time")).column(width * 0.19)
                     Text(L10n.text("ui.history.ip")).column(width * 0.24)
-                    Text(L10n.text("ui.history.location")).column(width * 0.21)
-                    Text(L10n.text("ui.history.result")).column(width * 0.19)
+                    Text(L10n.text("ui.history.location")).column(width * 0.19)
+                    Text(L10n.text("ui.history.result")).column(width * 0.21)
                     Text(L10n.text("history.note")).column(width * 0.17)
                 }
                 .font(.system(size: 12, weight: .medium))
@@ -276,9 +276,14 @@ struct HistoryView: View {
         let timestamp = UIFormatters.fullTimestamp(entry.timestamp)
         let ip = entry.ipv4 ?? L10n.text("history.unavailable")
         let location = place(entry)
-        let result = verdict(entry)
+        let result = entry.ignoredWarningCount.map { L10n.text("ui.menu.mutedCount", $0) } ?? verdict(entry)
         let comparison = baselineComparison(entry)
-        let note = entry.displayNote ?? ""
+        let flags = entry.flagSummary
+        let score = entry.riskLabel.map { L10n.text("ui.history.riskLabel") + " · " + $0 }
+        let note = entry.previewNote ?? ""
+        let repeatsResult = flags.map {
+            note == L10n.text(entry.verdict == .blocked ? "note.error" : "note.warning", $0)
+        } ?? false
         return Button {
             openDetails(entry)
         } label: {
@@ -287,12 +292,12 @@ struct HistoryView: View {
                     Text(UIFormatters.shortTime(entry.timestamp))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color.ssPrimary)
-                    Text(entry.trigger.displayName)
+                    Text(entry.trigger.label(ipChanged: entry.ipChangedFromPrevious))
                     Text(UIFormatters.shortDate(entry.timestamp))
                 }
                 .monospacedDigit()
                 .column(width * 0.19)
-                .help(timestamp + " · " + entry.trigger.displayName)
+                .help(timestamp + " · " + entry.trigger.label(ipChanged: entry.ipChangedFromPrevious))
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(ip)
@@ -316,27 +321,31 @@ struct HistoryView: View {
                         preview(network(entry), fallback: entry.asn ?? L10n.text("ui.history.details"), alignment: .topLeading)
                     }
                 }
-                .column(width * 0.21)
+                .column(width * 0.19)
                 .help(location + "\n" + network(entry))
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
-                        Image(systemName: entry.verdict.symbolName)
+                        Image(systemName: entry.ignoredWarningCount == nil ? entry.verdict.symbolName : "bell.slash")
                         Text(result).font(.system(size: 12, weight: .medium))
                     }
-                    .foregroundStyle(verdictColor(entry.verdict))
-                    if let risk = entry.riskLabel { Text(risk) }
+                    .foregroundStyle(entry.ignoredWarningCount == nil ? verdictColor(entry.verdict) : Color.ssSecondary)
+                    if let detail = flags ?? entry.riskLabel {
+                        Text(detail).fixedSize(horizontal: false, vertical: true)
+                    }
                     if receipt(for: entry) != nil {
                         Text(L10n.text("ui.receipt.title")).foregroundStyle(Color.ssAccent)
                     }
                 }
-                .column(width * 0.19)
-                .help([result, entry.riskLabel].compactMap { $0 }.joined(separator: " · "))
+                .column(width * 0.21)
+                .help([result, flags, score].compactMap { $0 }.joined(separator: " · "))
 
                 HStack(spacing: 5) {
                     Image(systemName: "square.and.pencil")
                     if note.isEmpty {
                         Text(L10n.text("ui.history.add"))
+                    } else if repeatsResult {
+                        Text(L10n.text("ui.history.viewNote"))
                     } else {
                         preview(note, fallback: L10n.text("ui.history.viewNote"))
                     }
@@ -353,9 +362,9 @@ struct HistoryView: View {
         }
         .buttonStyle(HistoryRecordStyle())
         .overlay(alignment: .bottom) { Rectangle().fill(Color.ssLine).frame(height: 1) }
-        .accessibilityLabel([timestamp, entry.trigger.displayName, ip, comparison,
+        .accessibilityLabel([timestamp, entry.trigger.label(ipChanged: entry.ipChangedFromPrevious), ip, comparison,
                              entry.ipChangedFromPrevious ? L10n.text("history.ipChanged") : nil,
-                             location, network(entry), result, entry.riskLabel, entry.displayNote]
+                             location, network(entry), result, flags, score, repeatsResult ? nil : note]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(L10n.text("ui.history.details") + " · " + L10n.text("history.edit"))
         .contextMenu {
@@ -466,7 +475,7 @@ struct HistoryView: View {
             Text(L10n.text("ui.history.details"))
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text(UIFormatters.fullTimestamp(entry.timestamp) + " · " + entry.trigger.displayName)
+            Text(UIFormatters.fullTimestamp(entry.timestamp) + " · " + entry.trigger.label(ipChanged: entry.ipChangedFromPrevious))
                 .foregroundStyle(Color.ssSecondary)
                 .monospacedDigit()
             ScrollView {
@@ -476,6 +485,12 @@ struct HistoryView: View {
                 }
                 Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 9) {
                     detailRow(L10n.text("ui.history.result"), verdict(entry))
+                    if let count = entry.ignoredWarningCount {
+                        detailRow(L10n.text("alerts.title"), L10n.text("ui.menu.mutedCount", count))
+                    }
+                    if let flags = entry.flagSummary {
+                        detailRow(L10n.text("probe.rep.security_flags.title"), flags)
+                    }
                     if let risk = entry.riskLabel { detailRow(L10n.text("ui.history.riskLabel"), risk) }
                     detailRow(L10n.text("ui.history.ip"), [entry.ipv4 ?? L10n.text("history.unavailable"),
                                                             baselineComparison(entry)].joined(separator: " · "))

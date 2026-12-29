@@ -14,6 +14,11 @@ public enum RecordTrigger: String, Codable, Sendable, CaseIterable, Identifiable
 
     public var id: String { rawValue }
 
+    // The existing timer trigger also covers periodic reviews at a stable address.
+    func label(ipChanged: Bool) -> String {
+        self == .passiveIPChange && !ipChanged ? L10n.text("trigger.background") : displayName
+    }
+
     public var displayName: String {
         switch self {
         case .appOpen:
@@ -177,6 +182,16 @@ public enum OverallVerdict: String, Codable, Sendable, CaseIterable, Hashable {
 
 /// Result of a single check within a stability report.
 public struct CheckItemResult: Codable, Sendable, Identifiable, Equatable, Hashable {
+    // Avoid loading the English fallback table just to validate saved preferences.
+    static let builtInIDs: Set<String> = [
+        "ip.claude_exit", "ip.stability_baseline", "ip.split_consistency", "ip.multi_service_anchors",
+        "ip.geo_asn", "ip.cn_direct_ref", "rep.region_support", "rep.trust_score", "rep.ip_type",
+        "rep.security_flags", "dns.txt_ecs_leak", "dns.a_record_leak", "dns.ipv6_leak",
+        "dns.udp_stun_leak", "claude.core_latency", "claude.dependencies", "claude.official_status",
+        "local.system_proxy", "local.proxy_processes", "local.process_sockets", "local.gateway_dns",
+        "local.timezone_locale"
+    ]
+
     /// Stable policy evidence for checks with multiple failure modes.
     public enum FailureReason: String, Codable, Sendable, Hashable {
         case unreachable
@@ -190,16 +205,32 @@ public struct CheckItemResult: Codable, Sendable, Identifiable, Equatable, Hasha
     public let value: String
     public let detail: String
     public let latencyMs: Int?
+    /// Narrow facts available only from the probe that performed the comparison.
+    /// UI choices and localized error text are never evidence for recovery.
+    public enum Evidence: String, Codable, Sendable {
+        case paymentOnly, coreIncomplete, stunTimeoutWithReference, udpMismatch, changedBetweenChecks
+    }
     public let failureReason: FailureReason?
+    public let evidence: Evidence?
+    public let securityFlags: SecurityFlagResult?
 
     var displayTitle: String {
         switch id {
-        case "claude.official_status", "ip.split_consistency": return L10n.text("probe.\(id).title")
+        case "claude.dependencies" where evidence == .coreIncomplete: return L10n.text("dependency.coreAlert")
+        case "claude.dependencies" where evidence == .paymentOnly: return L10n.text("dependency.paymentAlert")
+        case "claude.official_status", "ip.split_consistency", "rep.security_flags": return L10n.text("probe.\(id).title")
         default: return L10n.serviceText(title)
         }
     }
 
-    var displayValue: String { L10n.serviceText(value) }
+    var displayValue: String { securityFlags?.summary ?? L10n.serviceText(value) }
+
+    // Older reports still have the exact outcome in value. Never list the scope as a finding.
+    var alertTitle: String {
+        guard id == "rep.security_flags" else { return displayTitle }
+        let outcome = displayValue
+        return outcome.isEmpty ? displayTitle : outcome
+    }
     var displayDetail: String { L10n.serviceText(detail) }
 
     public init(
@@ -210,7 +241,9 @@ public struct CheckItemResult: Codable, Sendable, Identifiable, Equatable, Hasha
         value: String,
         detail: String = "",
         latencyMs: Int? = nil,
-        failureReason: FailureReason? = nil
+        failureReason: FailureReason? = nil,
+        evidence: Evidence? = nil,
+        securityFlags: SecurityFlagResult? = nil
     ) {
         self.id = id
         self.category = category
@@ -220,6 +253,8 @@ public struct CheckItemResult: Codable, Sendable, Identifiable, Equatable, Hasha
         self.detail = L10n.serviceText(detail)
         self.latencyMs = latencyMs
         self.failureReason = failureReason
+        self.evidence = evidence
+        self.securityFlags = id == "rep.security_flags" ? securityFlags : nil
     }
 }
 
@@ -492,7 +527,8 @@ public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
                 parts.append(L10n.text("note.error", detail))
             } else if !failChecks.isEmpty {
                 let items = failChecks.prefix(2).map { item -> String in
-                    item.detail.isEmpty ? "\(item.title)(\(item.value))" : "\(item.title): \(item.detail)"
+                    if item.id == "rep.security_flags" { return item.alertTitle }
+                    return item.detail.isEmpty ? "\(item.title)(\(item.value))" : "\(item.title): \(item.detail)"
                 }
                 parts.append(L10n.text("note.error", items.joined(separator: L10n.text("list.details"))))
             } else if !summary.isEmpty {
@@ -514,7 +550,9 @@ public struct StabilityReport: Codable, Sendable, Identifiable, Equatable {
             }
             let warnChecks = checks.filter { $0.status == .warn && $0.id != "ip.stability_baseline" }
             if !warnChecks.isEmpty {
-                let titles = warnChecks.prefix(2).map { "\($0.title)(\($0.value))" }.joined(separator: L10n.text("list.separator"))
+                let titles = warnChecks.prefix(2).map { item in
+                    item.id == "rep.security_flags" ? item.alertTitle : "\(item.alertTitle)(\(item.value))"
+                }.joined(separator: L10n.text("list.separator"))
                 parts.append(L10n.text("note.warning", titles))
             } else if parts.isEmpty, ipChangedFromPrevious, let prev = previousIP, let curr = snapshot.ipv4 {
                 parts.append(L10n.text("note.ip", prev, curr))
@@ -589,8 +627,11 @@ public struct IPHistoryEntry: Codable, Sendable, Identifiable, Equatable, Hashab
     public let matchesBaseline: Bool?
     public let ipChangedFromPrevious: Bool
     public var note: String?
+    private(set) var securityFlags: SecurityFlagResult?
     var displayNote: String? { note.map(L10n.serviceText) }
     var guardActionID: UUID?
+    // Only recorded when all warnings were muted at check time. Older rows keep their raw verdict.
+    var ignoredWarningCount: Int?
 
     public init(
         id: UUID = UUID(),
@@ -644,6 +685,7 @@ public struct IPHistoryEntry: Codable, Sendable, Identifiable, Equatable, Hashab
             ipChangedFromPrevious: report.ipChangedFromPrevious,
             note: note
         )
+        securityFlags = report.checks.first { $0.id == "rep.security_flags" }?.securityFlags
     }
 
     /// Single source of truth for case-insensitive history search across `HistoryStore` and UI.
@@ -658,7 +700,8 @@ public struct IPHistoryEntry: Codable, Sendable, Identifiable, Equatable, Hashab
             location,
             colo ?? "",
             riskLabel ?? "",
-            note ?? "",
+            flagSummary ?? "",
+            previewNote ?? "",
             trigger.displayName,
             verdict.displayName
         ]
@@ -934,11 +977,49 @@ struct CheckAlertRule: Codable, Hashable, Sendable {
         case .fail: fail
         case .pass: .normal
         }
+        // An old blanket warning mute must not also silence a failing core service
+        // or a measured UDP mismatch. A separate failure rule still applies.
+        if action == .mute, item.status == .warn,
+           (item.id == "claude.dependencies" && item.evidence == .coreIncomplete ||
+            item.id == "dns.udp_stun_leak" && item.evidence == .udpMismatch) { return .normal }
         if action == .normal, let overMS, let measured = item.latencyMs, measured > overMS {
             return .pin
         }
         return action
     }
+}
+
+/// Presentation only. Neither the guard nor a recovery decision reads this summary.
+struct ReportAttention {
+    let verdict: OverallVerdict
+    private(set) var mutedCount = 0
+
+    init(_ report: StabilityReport, rules: [String: CheckAlertRule],
+         visit: (CheckItemResult, Bool) -> Void = { _, _ in }) {
+        var mutedWarning = false, mutedFailure = false, warning = false, failure = false
+        for item in report.checks {
+            let muted = rules[item.id]?.action(for: item) == .mute
+            if muted { mutedCount += 1 }
+            switch (item.status, muted) {
+            case (.fail, false): failure = true
+            case (.warn, false): warning = true
+            case (.fail, true): mutedFailure = true
+            case (.warn, true): mutedWarning = true
+            default: break
+            }
+            visit(item, muted)
+        }
+        if failure || (report.overallVerdict == .blocked && !mutedFailure) {
+            verdict = .blocked
+        } else if warning || report.ipChangedFromPrevious || report.matchesBaseline == false ||
+                    (report.overallVerdict == .caution && !mutedWarning) {
+            verdict = .caution
+        } else {
+            verdict = .ready
+        }
+    }
+
+    var noPendingAlerts: Bool { verdict == .ready && mutedCount > 0 }
 }
 
 /// Persisted user preferences for shadowStable.
@@ -959,6 +1040,8 @@ public struct AppSettings: Codable, Sendable, Equatable, Hashable {
 
     // Probe policy options
     public var ignoreStripeDependencyWarning: Bool
+    public var expectPublicUDPBlocked: Bool
+    public var recoveryMode: GuardRecoveryMode
     var checkAlerts: [String: CheckAlertRule] = [:]
 
     // Anomaly Kill-Switch Guard settings
@@ -981,6 +1064,8 @@ public struct AppSettings: Codable, Sendable, Equatable, Hashable {
         keepRunningInMenuBar: Bool = true,
         launchAtLogin: Bool = false,
         ignoreStripeDependencyWarning: Bool = false,
+        expectPublicUDPBlocked: Bool = false,
+        recoveryMode: GuardRecoveryMode = .byCause,
         autoKillOnAnomalyEnabled: Bool = false,
         killOnBaselineMismatch: Bool = true,
         killOnBlockedVerdict: Bool = true,
@@ -1003,6 +1088,8 @@ public struct AppSettings: Codable, Sendable, Equatable, Hashable {
         self.keepRunningInMenuBar = keepRunningInMenuBar
         self.launchAtLogin = launchAtLogin
         self.ignoreStripeDependencyWarning = ignoreStripeDependencyWarning
+        self.expectPublicUDPBlocked = expectPublicUDPBlocked
+        self.recoveryMode = recoveryMode
         self.autoKillOnAnomalyEnabled = autoKillOnAnomalyEnabled
         self.killOnBaselineMismatch = killOnBaselineMismatch
         self.killOnBlockedVerdict = killOnBlockedVerdict
@@ -1144,6 +1231,8 @@ public struct AppSettings: Codable, Sendable, Equatable, Hashable {
             keepRunningInMenuBar: keepRunningInMenuBar,
             launchAtLogin: launchAtLogin,
             ignoreStripeDependencyWarning: ignoreStripeDependencyWarning,
+            expectPublicUDPBlocked: expectPublicUDPBlocked,
+            recoveryMode: recoveryMode,
             autoKillOnAnomalyEnabled: autoKillOnAnomalyEnabled,
             killOnBaselineMismatch: killOnBaselineMismatch,
             killOnBlockedVerdict: killOnBlockedVerdict,
@@ -1167,6 +1256,8 @@ public struct AppSettings: Codable, Sendable, Equatable, Hashable {
         case keepRunningInMenuBar
         case launchAtLogin
         case ignoreStripeDependencyWarning
+        case expectPublicUDPBlocked
+        case recoveryMode
         case checkAlerts
         case autoKillOnAnomalyEnabled
         case killOnBaselineMismatch
@@ -1222,6 +1313,20 @@ public struct AppSettings: Codable, Sendable, Equatable, Hashable {
         let menuBar = try container.decodeIfPresent(Bool.self, forKey: .keepRunningInMenuBar) ?? true
         let launch = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         let ignoreStripe = try container.decodeIfPresent(Bool.self, forKey: .ignoreStripeDependencyWarning) ?? false
+        let expectedUDP: Bool
+        let recovery: GuardRecoveryMode
+        do {
+            expectedUDP = try container.decodeIfPresent(Bool.self, forKey: .expectPublicUDPBlocked) ?? false
+        } catch {
+            expectedUDP = false
+            status?.markRecovered()
+        }
+        do {
+            recovery = try container.decodeIfPresent(GuardRecoveryMode.self, forKey: .recoveryMode) ?? .byCause
+        } catch {
+            recovery = .manual
+            status?.markRecovered()
+        }
         let killBaseline = try container.decodeIfPresent(Bool.self, forKey: .killOnBaselineMismatch) ?? true
         let killBlocked = try container.decodeIfPresent(Bool.self, forKey: .killOnBlockedVerdict) ?? true
         let killUnreachable = try container.decodeIfPresent(Bool.self, forKey: .killOnNetworkUnreachable) ?? false
@@ -1238,6 +1343,8 @@ public struct AppSettings: Codable, Sendable, Equatable, Hashable {
             keepRunningInMenuBar: menuBar,
             launchAtLogin: launch,
             ignoreStripeDependencyWarning: ignoreStripe,
+            expectPublicUDPBlocked: expectedUDP,
+            recoveryMode: recovery,
             autoKillOnAnomalyEnabled: autoKill,
             killOnBaselineMismatch: killBaseline,
             killOnBlockedVerdict: killBlocked,

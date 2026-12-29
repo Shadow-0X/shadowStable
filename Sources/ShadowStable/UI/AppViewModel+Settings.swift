@@ -151,6 +151,18 @@ extension AppViewModel {
         applySettings(next, updatePassiveMonitor: false)
     }
 
+    func setRecoveryMode(_ mode: GuardRecoveryMode) {
+        var next = settings
+        next.recoveryMode = mode
+        applySettings(next, updatePassiveMonitor: false)
+    }
+
+    func setExpectPublicUDPBlocked(_ expected: Bool) {
+        var next = settings
+        next.expectPublicUDPBlocked = expected
+        applySettings(next, updatePassiveMonitor: false)
+    }
+
     public func setIgnoreStripeDependencyWarning(_ enabled: Bool) {
         var next = settings
         next.ignoreStripeDependencyWarning = enabled
@@ -239,6 +251,16 @@ extension AppViewModel {
             || previous.blockRelaunchWhileTripped != sanitized.blockRelaunchWhileTripped
             || previous.allBaselineIPs != sanitized.allBaselineIPs
             || previous.allowedCountryCodes != sanitized.allowedCountryCodes
+        if previous.recoveryMode != sanitized.recoveryMode ||
+            previous.expectPublicUDPBlocked != sanitized.expectPublicUDPBlocked ||
+            previous.ignoreStripeDependencyWarning != sanitized.ignoreStripeDependencyWarning {
+            // An older full check may still enforce a risk, but cannot authorize a launch
+            // under a policy that did not exist when it started.
+            passiveMonitor.revision.invalidateRecovery()
+            lastRecoveryReview = .recheck
+            verifiedReportID = nil
+            verifiedRevision = nil
+        }
         let monitoringChanged = previous.passiveMonitoringEnabled != sanitized.passiveMonitoringEnabled
         let wasChecking = passiveMonitor.revision.isChecking
         if guardChanged || monitoringChanged {
@@ -261,7 +283,10 @@ extension AppViewModel {
                 if !sanitized.killOnBaselineMismatch || (!sanitized.hasBaselineIPs && !sanitized.hasAllowedCountries) {
                     tripReasons.baseline = nil
                 }
-                if !sanitized.killOnBlockedVerdict { tripReasons.risk = nil }
+                if !sanitized.killOnBlockedVerdict {
+                    tripReasons.risk = nil
+                    tripReasons.failedChecks.removeAll()
+                }
                 if !sanitized.killOnNetworkUnreachable { tripReasons.disconnect = nil }
                 if !isGuardTripped || !sanitized.autoKillOnAnomalyEnabled || sanitized.enabledGuardTargets.isEmpty {
                     clearGuardTripState()

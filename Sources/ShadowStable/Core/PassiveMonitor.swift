@@ -18,7 +18,7 @@ final class GuardRevision: Sendable {
     // A repeated outage can enforce a new lock without changing the route.
     // Fence recovery separately so a repeated sample never starves full checks.
     var tripSequence: UInt64 { state.withLock { $0.trip } }
-    func recordTrip() { state.withLock { $0.trip &+= 1 } }
+    func invalidateRecovery() { state.withLock { $0.trip &+= 1 } }
     var isChecking: Bool { state.withLock { $0.checking > 0 } }
     @discardableResult func advance(routeChanged: Bool = false) -> UInt64 {
         state.withLock {
@@ -103,7 +103,7 @@ struct GuardCheckStart: Sendable {
 }
 
 struct GuardMonitorHooks: Sendable {
-    let context: @MainActor @Sendable () -> (settings: AppSettings, previousIP: String?, inspectCLI: Bool)
+    let context: @MainActor @Sendable () -> (settings: AppSettings, previousIP: String?, inspectCLI: Bool, reviewLock: Bool)
     let cliGate: @MainActor @Sendable (UInt64, GuardCheckStart?) async -> Void
     let anomaly: @MainActor @Sendable (ImmediateAnomalyEvent, UInt64, GuardCheckStart?) async -> GuardActionRecord?
     let recordAction: @MainActor @Sendable (GuardActionRecord, AppSettings, String?) -> Void
@@ -463,7 +463,7 @@ public actor PassiveMonitor {
     }
 
     private func runCheck(trigger: RecordTrigger, stamp initial: UInt64, polling: Bool = false,
-                          supplemental: Bool = false,
+                          supplemental: Bool = false, reviewLock: Bool = false,
                           receivedAt: ContinuousClock.Instant? = nil) async -> PassiveCheckEvent? {
         // A follow-up tick may sample during a full check, but never supersedes an
         // unresolved quick request or its optional confirmation in the same generation.
@@ -635,7 +635,12 @@ public actor PassiveMonitor {
                 return nil
             }
         }
-        guard previous != effective.ipv4 || acted || needsFullConfirmation || checkOtherRisks || reviewRegion || replacesFullCheck ||
+        // Reuse the ordinary interval only. A stable address alone cannot prove recovery
+        // from a service failure. Never turn the guard's second-by-second samples into full probes.
+        let dueReview = reviewLock && !runningPollFull && escalatingStamp == nil &&
+            settings.matchesAllowedBaseline(ip: effective.ipv4) != false &&
+            settings.matchesAllowedCountry(countryCode: effective.loc) != false
+        guard previous != effective.ipv4 || acted || needsFullConfirmation || checkOtherRisks || reviewRegion || replacesFullCheck || dueReview ||
               ((eventDriven || replacesFullCheck) && settings.guardEnabled && settings.killOnBaselineMismatch && locationUnknown) ||
               (countryKey != nil && countryKey != lastEscalatedCountryMismatchKey) else { return nil }
         return await escalate(FullSample(trigger: trigger, settings: settings, previous: previous, stamp: stamp,
@@ -884,6 +889,7 @@ public actor PassiveMonitor {
         let ordinary = ticksUntilPassive <= 0
         if ordinary { ticksUntilPassive = guardPolling ? intervalMinutes * 60 : 1 }
         guard !checkingTarget else { return }
+        var reviewLock = false
         if guardPolling, let hooks {
             // A GUI launch and actual network events bypass the idle backoff.
             if !ordinary && idleTicks > 0 { idleTicks -= 1; return }
@@ -892,6 +898,7 @@ public actor PassiveMonitor {
             let origin = GuardCheckStart(.passiveIPChange)
             let input = await hooks.context()
             let settings = input.settings
+            reviewLock = ordinary && input.reviewLock
             guard settings.guardEnabled, settings.hasEffectiveGuardRule, settings.passiveMonitoringEnabled,
                   revision.accepts(stamp) || (input.inspectCLI && revision.acceptsLaunch(since: stamp, underIndependentLock: true))
             else { return }
@@ -913,7 +920,8 @@ public actor PassiveMonitor {
         }
         guard samplingStamp != stamp, ordinary || guardPolling else { return }
         if networkSatisfied {
-            _ = await runCheck(trigger: .passiveIPChange, stamp: stamp, polling: true, supplemental: !ordinary)
+            _ = await runCheck(trigger: .passiveIPChange, stamp: stamp, polling: true,
+                               supplemental: !ordinary, reviewLock: reviewLock)
         } else if guardPolling {
             checkingTarget = true
             defer { checkingTarget = false }

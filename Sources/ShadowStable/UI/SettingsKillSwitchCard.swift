@@ -11,6 +11,7 @@ struct SettingsKillSwitchCard: View {
     var body: some View {
         if viewModel.showsGuardLock {
             lock
+            recovery
         } else if viewModel.lastGuardAction != nil {
             viewReceipt
         }
@@ -27,6 +28,7 @@ struct SettingsKillSwitchCard: View {
                 )
             }
         }
+        if !viewModel.showsGuardLock { recovery }
         if viewModel.settings.autoKillOnAnomalyEnabled {
             pauseControls
         }
@@ -37,6 +39,41 @@ struct SettingsKillSwitchCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
+        }
+    }
+
+    private var recovery: some View {
+        let mode = viewModel.settings.recoveryMode
+        return SettingsSection(title: L10n.text("recovery.title")) {
+            SettingsPanel {
+                SettingsRow(title: L10n.text("recovery.mode"),
+                            detail: L10n.text("recovery.\(mode.rawValue)Hint")) {
+                    Picker(L10n.text("recovery.mode"), selection: Binding(
+                        get: { viewModel.settings.recoveryMode }, set: viewModel.setRecoveryMode
+                    )) {
+                        ForEach(GuardRecoveryMode.allCases, id: \.self) { value in
+                            Text(L10n.text("recovery.\(value.rawValue)")).tag(value)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+                Divider()
+                SettingsSwitch(
+                    title: L10n.text("recovery.expectedUDP"),
+                    detail: L10n.text("recovery.expectedUDPHint"),
+                    value: viewModel.settings.expectPublicUDPBlocked,
+                    set: viewModel.setExpectPublicUDPBlocked
+                )
+                .disabled(mode != .byCause)
+                Divider()
+                SettingsSwitch(
+                    title: L10n.text("ui.settings.stripe"),
+                    detail: L10n.text("runtime.stripeHint"),
+                    value: viewModel.settings.ignoreStripeDependencyWarning,
+                    set: viewModel.setIgnoreStripeDependencyWarning
+                )
+            }
         }
     }
 

@@ -11,7 +11,9 @@
 "ai.scope" = "Preview the latest raw check statuses and trends from up to 20 recent records. IP addresses, timestamps, app names, paths and notes are excluded.";
 "ai.storage" = "Choose a local folder without cloud sync. Clearing history will not delete exported summaries.";
 "ai.title" = "Local AI review";
-"alerts.boundary" = "The menu bar icon and alert summary omit only ignored statuses. Counts, verdicts, history, notifications and protection decisions stay unchanged.";
+"alerts.core" = "Muting warnings applies only to payment issues. Incomplete core checks still appear.";
+"alerts.udp" = "A measured mismatch between UDP and TCP exits remains visible even if warnings are muted.";
+"alerts.boundary" = "Muting changes how alerts are shown. Raw results, system notifications and guard rules stay the same. Muting cannot release a lock.";
 "alerts.edit" = "Edit alert rules";
 "alerts.hide" = "Hide ignored ({0})";
 "alerts.limit" = "Pin when duration exceeds";
@@ -120,6 +122,8 @@
 "csv.verdict" = "Overall verdict";
 "csv.yes" = "Yes";
 
+"dependency.coreAlert" = "Core services not fully verified";
+"dependency.paymentAlert" = "Stripe payment connection issue";
 "dependency.counts" = "Core {0}/{1} · Stripe {2}/{3}";
 "dependency.chat" = "{0}. Informational in daily use mode. Check Stripe access before subscribing or adding a card.";
 "dependency.coreError" = "Authentication and telemetry ({0}/{1}) · Failures: {2}";
@@ -238,11 +242,17 @@
 "flags.clean" = "No flags detected";
 "flags.high" = "High-risk flags: {0}";
 "flags.incomplete" = "Check incomplete";
+"flags.legacyTitle" = "Proxy, VPN, Tor and abuse flags";
+"flags.matched" = "Detected flags: {0}";
 "flags.noScore" = "Abuse score unknown";
 "flags.none" = "No VPN/Proxy/Tor/Crawler/Abuser flags · {0}";
 "flags.partial" = "Risk flag check incomplete";
 "flags.partialHint" = "The primary source returned incomplete flags. Other sources couldn’t verify all indicators.";
 "flags.source" = "Sources: {0} · {1}";
+"flags.type.abuse" = "Abuse";
+"flags.type.crawler" = "Crawler";
+"flags.type.proxy" = "Proxy";
+"flags.unrecorded" = "Flag types not saved in this older record";
 "flags.warning" = "Flags: {0}";
 
 "force.confirm" = "Force quit protected apps now?";
@@ -277,7 +287,7 @@
 "guard.confirmWarning" = "Selected apps: {0}. If a rule matches, shadowStable immediately sends SIGKILL without asking again. Unsaved work may be lost, including during the first check.";
 "guard.description" = "On first use, the app only monitors. Once enabled, a match on any selected risk rule immediately sends SIGKILL to the selected processes. Unsaved work may be lost.";
 "guard.enable" = "Force quit selected apps on a risk match";
-"guard.gate" = "While locked, the gate tries to stop GUI apps after launch. They may send requests first. A baseline-only lock can clear after a successful recheck. Continuous CLI enforcement requires active monitoring and a risk or disconnection lock.";
+"guard.gate" = "The gate tries to stop protected apps after launch. They may already have sent requests. CLI enforcement needs continuous monitoring. In cause-based mode, a baseline-only lock uses a main-site recheck.";
 "guard.lastClosed" = "{0} · SIGKILL sent to {1}";
 "guard.lastFailed" = "{0} · Couldn’t send SIGKILL to {1}";
 "guard.lastPartial" = "{0} · SIGKILL sent to {1} · Failed to send to {2}";
@@ -400,7 +410,7 @@
 "menu.autoResume" = "Protection resumes at {0}";
 "menu.baseline" = "Baseline: {0}";
 "menu.busy" = "Checking…";
-"menu.checkHint" = "Run a check and launch within 60 seconds of a passing result.";
+"menu.checkHint" = "Recheck the network and launch within 60 seconds of approval.";
 "menu.checking" = "Checking";
 "menu.checkingIP" = "Public IP: checking…";
 "menu.copyIP" = "Public IP: {0} (click to copy)";
@@ -586,7 +596,7 @@
 "probe.pair" = "{0} · {1}";
 "probe.rep.ip_type.title" = "IP type";
 "probe.rep.region_support.title" = "Claude region check";
-"probe.rep.security_flags.title" = "Proxy, VPN, Tor and abuse flags";
+"probe.rep.security_flags.title" = "Risk flags";
 "probe.rep.trust_score.title" = "Trust score";
 "probe.temporary" = "Temporarily unreachable";
 "probe.unavailable" = "Unavailable";
@@ -642,6 +652,29 @@
 "runtime.keepRunningHint" = "Closing the window keeps the app in the menu bar. Reopening the panel runs a check and saves the result.";
 "runtime.login" = "Open at login (LaunchAgent)";
 "runtime.loginHint" = "Enabling this option writes ~/Library/LaunchAgents/{0}. Disabling it removes the file.";
+"recovery.muted" = "Check alerts muted";
+"recovery.title" = "Unlocking and network conditions";
+"recovery.mode" = "Unlock policy";
+"recovery.byCause" = "Check each cause";
+"recovery.strict" = "Strict";
+"recovery.manual" = "Manual only";
+"recovery.byCauseHint" = "Recheck the original issues and the current exit. Returning to an approved IP requires two matching readings. Unresolved risks keep the gate locked. Apps never reopen automatically.";
+"recovery.strictHint" = "Unlock only after a passing full check on an approved exit. Even muted warnings keep the gate locked.";
+"recovery.manualHint" = "Rechecks update results only. Review the risk before releasing the lock manually.";
+"recovery.expectedUDP" = "Public UDP is blocked by policy";
+"recovery.expectedUDPHint" = "Enable only if your gateway restricts public UDP. In cause-based mode, a STUN timeout alone can allow recovery after two matching approved main-site readings. UDP stays unverified. A measured mismatch or unresolved leak still blocks recovery.";
+"recovery.recheck" = "Awaiting a fresh network check";
+"recovery.manualLock" = "Manual release required";
+"recovery.payment" = "Stripe payment connection still unavailable";
+"recovery.udp" = "STUN timed out. UDP exit unverified";
+"recovery.both" = "UDP unverified and Stripe payment unavailable";
+"recovery.unauthorized" = "Exit address or region not confirmed";
+"recovery.strictLock" = "Strict mode requires a passing full check";
+"recovery.proof" = "Check the baseline and both main-site exit readings";
+"recovery.unresolved" = "Still unresolved · {0}";
+"recovery.cleared" = "Cleared at last check · {0}";
+"recovery.stillLocked" = "Recheck saved. The gate is still locked.";
+"recovery.released" = "Recheck complete. Gate unlocked.";
 "runtime.stripeHint" = "Leave off for subscriptions or adding a card. Stripe is always checked. When on, Stripe failures are informational only if all six core hosts respond. Applies from the next full check.";
 "runtime.title" = "Checks and startup";
 
@@ -805,6 +838,7 @@
 "toast.saved" = "Check recorded · {0}";
 
 "trigger.gate" = "Relaunch";
+"trigger.background" = "Background check";
 "trigger.ip" = "IP change";
 "trigger.manual" = "Manual";
 "trigger.network" = "Network change";
@@ -913,7 +947,7 @@
 "ui.history.passive" = "Background";
 "ui.history.result" = "Check result";
 "ui.history.risk" = "Risk detected";
-"ui.history.riskLabel" = "Risk label";
+"ui.history.riskLabel" = "Trust score";
 "ui.history.search" = "IP, region, network, note";
 "ui.history.viewNote" = "View note";
 "ui.history.statistics" = "History and background monitoring";

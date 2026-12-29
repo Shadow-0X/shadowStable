@@ -396,6 +396,10 @@ struct CheckAlertEditor: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(L10n.text("alerts.boundary")).foregroundStyle(Color.ssSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if id == "claude.dependencies" || id == "dns.udp_stun_leak" {
+                Text(L10n.text(id == "claude.dependencies" ? "alerts.core" : "alerts.udp"))
+                    .foregroundStyle(Color.ssSecondary).fixedSize(horizontal: false, vertical: true)
+            }
             Grid(horizontalSpacing: 16, verticalSpacing: 10) {
                 row(.warn, draft.projectedValue.warn)
                 row(.info, draft.projectedValue.info)

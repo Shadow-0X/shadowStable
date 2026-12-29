@@ -182,7 +182,7 @@ extension StabilityProbeService {
                 status: .warn,
                 value: L10n.text("stability.changed"),
                 detail: L10n.text("stability.changedHint", previousIP, primaryIP, backupHint),
-                latencyMs: secondProbe?.latencyMs
+                latencyMs: secondProbe?.latencyMs, evidence: .changedBetweenChecks
             )
         }
 
@@ -908,10 +908,11 @@ extension StabilityProbeService {
         traceHost: String? = nil,
         geoMap: [String: GeoIPInfo]
     ) -> CheckItemResult {
-        func item(_ status: CheckStatus, _ value: String, _ detail: String) -> CheckItemResult {
+        func item(_ status: CheckStatus, _ value: String, _ detail: String,
+                  evidence: CheckItemResult.Evidence? = nil) -> CheckItemResult {
             CheckItemResult(
                 id: "dns.udp_stun_leak", category: .dnsAndLeak, title: L10n.text("probe.dns.udp_stun_leak.title"),
-                status: status, value: value, detail: detail, latencyMs: stunResult.latencyMs
+                status: status, value: value, detail: detail, latencyMs: stunResult.latencyMs, evidence: evidence
             )
         }
 
@@ -935,7 +936,8 @@ extension StabilityProbeService {
             guard let reference else {
                 return item(.warn, L10n.text("udp.noPair", reason), L10n.text("udp.noPairHint"))
             }
-            return item(.warn, reason, L10n.text("udp.missing", reference))
+            return item(.warn, reason, L10n.text("udp.missing", reference),
+                        evidence: stunResult.failures == [.timeout] ? .stunTimeoutWithReference : nil)
         }
         guard let reference, let claudeIP else {
             return item(.warn, L10n.text("udp.noTrace"), L10n.text("udp.noTraceHint", mappedIP))
@@ -950,7 +952,8 @@ extension StabilityProbeService {
                         L10n.text("udp.restrictedHint", mappedIP, geo?.compactLabel ?? L10n.text("udp.restrictedRegion"), reference))
         }
         return item(.warn, L10n.text("udp.differs"),
-                    L10n.text("udp.differsHint", mappedIP, geo?.compactLabel ?? L10n.text("region.unknown"), reference))
+                    L10n.text("udp.differsHint", mappedIP, geo?.compactLabel ?? L10n.text("region.unknown"), reference),
+                    evidence: .udpMismatch)
     }
 
     // 15. claude.core_latency (Check 16 built by DependencyCheckEvaluator)

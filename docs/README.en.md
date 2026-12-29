@@ -23,18 +23,29 @@ Protection separates the current exit IP from the last full check. Expand **Prot
 3. **Set the rule.** In **Guard rules**, enter the allowed IP addresses or regions and enable the mismatch rule. Save your work before turning on **Automatic force quit**.
 
 Open **Latest action** after a rule triggers, or choose **Actions** in History. **Signal delivery and confirmed exit are separate results.** Unconfirmed exits are labeled explicitly.
+<details>
+<summary>How to release a lock after the network recovers</summary>
+
+Choose an unlock policy in **Guard rules**. **Check each cause** is the default. It verifies the original issues and current exit. Select **Recheck network** or wait for the next scheduled check while monitoring is active. **Strict** requires a passing full check. **Manual only** keeps the lock until you release it. The app never reopens protected apps automatically.
+
+Enable **Public UDP is blocked by policy** only if your gateway restricts public UDP. In cause-based mode, a return to an approved address can clear after two matching main-site readings, subject to the IP and region rules and all other checks. With this option enabled, a STUN timeout alone can also be accepted under those conditions. UDP remains unverified. A previously confirmed leak must pass its own check.
+
+</details>
+
 
 ## Alerts, history and local AI
 
 Use **History** to filter checks by source, review IP changes and export CSV or JSON. Open an entry to read longer notes.
 
+Risk flags and the trust score are shown separately. An incomplete check means there was too little data. Only flags reported by a source are listed as detected.
+
 **Local AI review** exports a redacted summary for an offline model of your choice. The app does not call a model or upload the summary.
 
 Manage on-screen alerts for all 22 checks in Preferences, or expand a group in Protection and select the bell next to a check. Set warnings, informational results and failures independently to Default, Ignore or Pin alert. For timed checks, you can pin slow results, for example when Claude core latency exceeds 500 ms. Missing timings never trigger a threshold.
 
-Ignore excludes only the selected status for that check from the menu bar icon and alert summary. You can expand ignored rows at any time. When monitoring is running normally and no alerts remain, a green pulse in a shield means automatic protection is active. A green check in a ring means monitoring only. IP changes, baseline mismatches and protection lockouts still trigger separate alerts. Raw counts, the overall verdict, history, notifications and protection decisions stay unchanged.
+Ignoring a check changes its presentation only. The original verdict, system notifications and protection rules remain in effect. When all warnings are muted, History shows the count and keeps the original result in the details. Warnings about core services or a measured UDP/TCP exit mismatch remain visible.
 
-A green circle with a check mark indicates monitoring with no pending alerts. With automatic protection active, a green shield indicates the same clear state.
+With monitoring active and no pending alerts, a green pulse in a shield means automatic protection is on. A green check in a ring means monitoring only. IP changes, baseline mismatches and lockouts are shown separately.
 
 Blue indicates verification in progress. A gray shield means the IP is pending or the last reading expired. Locks and independent risk alerts take priority. The current IP follows the latest sample, even when an older full check finishes later. You can still choose an older address explicitly from History.
 
@@ -53,7 +64,7 @@ In Preferences, open **Local AI review**. Preview the summary and save it in a l
 <summary>Interpreting UDP timeouts and Stripe payment checks</summary>
 
 - **UDP exit** compares the public IPv4 address returned by STUN with the address observed over HTTPS in the same check. A timeout alone cannot confirm a gateway block or a UDP leak.
-- **Stripe payments** shows how many of the two payment hosts responded. In Preferences, enable **Daily use without payments** to treat Stripe failures as informational when all six core hosts respond. Turn it off and run a full check before subscribing or adding a card.
+- **Stripe payments** shows how many of the two payment hosts responded. In **Guard rules**, enable **Daily use without payments** to treat Stripe failures as informational when all six core hosts respond. Turn it off and run a full check before subscribing or adding a card.
 
 </details>
 
@@ -81,7 +92,7 @@ The app and DMG appear in `dist/`. Omit `--dmg` to build just the app.
 
 On a fresh install, monitoring is on and automatic force quit is off. The app does not import data from a separate directory used by an older version. Avoid copying old settings manually. **If existing settings in the same data directory enable automatic force quit, your rules can close selected apps as soon as shadowStable starts.** A missing, empty or unreadable target list in those settings does not authorize force quit for the default apps. Review and select your targets again.
 
-**To upgrade to 1.3.15 (23)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
+**To upgrade to 1.3.17 (25)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
 
 Use `--output-dir DIR` for a fresh output location. Add `--install` to also install at `/Applications/shadowStable.app`. The script refuses to overwrite either copy. Tests run offline by default. The independent flags `--device` and `--live` allow machine-specific checks and external probes respectively. See `./scripts/test.sh --help` for the separate login plist and child termination tests.
 
@@ -118,7 +129,7 @@ An unexpected page or an IPv6-only response alone does not trigger the outage ru
 
 **To exclude a target, keep its entry and disable it.** Deleting the entry or restoring defaults removes the exclusion for any disabled entry that disappears. Matching child processes may then be terminated along with a protected parent.
 
-**False positives can cost you unsaved work.** Split routing and inaccurate location data can trigger a rule. Matching helper processes under your account may also be terminated. The relaunch guard checks the identity of a GUI app after macOS reports its launch. With monitoring and the relaunch guard enabled, local scans also enforce high-risk and outage locks on selected command-line processes about once a second, even during a network probe. A mismatch-only lock still requires a network check. A process may send data before the guard responds.
+**False positives can cost you unsaved work.** Split routing and inaccurate location data can trigger a rule. Matching helper processes under your account may also be terminated. The relaunch guard checks the identity of a GUI app after macOS reports its launch. With monitoring and the relaunch guard enabled, local scans also enforce high-risk and outage locks on selected command-line processes about once a second, even during a network probe. When only the baseline differs, cause-based mode can recheck the main site on a GUI launch. In strict and manual modes, the CLI lock also remains active until release. A process may send data before the guard responds.
 
 Action records show the reason, decision, first quit request and exit confirmation. Elapsed times start when the check begins, excluding any earlier wait for a sample. Confirmation requires observing the original process instance exit. An unconfirmed exit has no elapsed time. Manual force quits and direct blocks at GUI app launch have no exit verification.
 

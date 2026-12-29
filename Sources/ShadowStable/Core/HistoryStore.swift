@@ -263,6 +263,10 @@ public actor HistoryStore {
         let resolvedNote = note ?? normalizedReport.automaticDiagnosticNote()
         var entry = normalizedReport.toHistoryEntry(note: resolvedNote)
         entry.guardActionID = guardActionID
+        if normalizedReport.overallVerdict == .caution, !settings.checkAlerts.isEmpty, guardActionID == nil {
+            let display = ReportAttention(normalizedReport, rules: settings.checkAlerts)
+            if display.noPendingAlerts { entry.ignoredWarningCount = display.mutedCount }
+        }
         try saveHistoryAndReport(inserting(entry), report: normalizedReport)
 
         return (normalizedReport, entry)
@@ -454,7 +458,7 @@ public actor HistoryStore {
 
             let columns: [String] = [
                 formatter.string(from: entry.timestamp),
-                entry.trigger.displayName,
+                entry.trigger.label(ipChanged: entry.ipChangedFromPrevious),
                 entry.ipv4 ?? "",
                 entry.ipv6 ?? "",
                 entry.asn ?? "",

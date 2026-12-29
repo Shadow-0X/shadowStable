@@ -11,7 +11,8 @@ extension AppViewModel {
 
     private var hasIndependentLaunchLock: Bool {
         settings.guardEnabled && settings.blockRelaunchWhileTripped &&
-            (tripReasons.risk != nil || tripReasons.disconnect != nil)
+            (tripReasons.risk != nil || tripReasons.disconnect != nil ||
+             (tripReasons.baseline != nil && settings.recoveryMode != .byCause))
     }
 
     internal func acceptsLaunch(since stamp: UInt64) -> Bool {
@@ -194,7 +195,7 @@ extension AppViewModel {
         let reasons = GuardPolicyEvaluator.triggerReasons(
             for: report, settings: policy, skipFallbackBaselineMismatch: confirmedAllowed
         )
-        let trip = TripReasons(baseline: reasons.baseline, risk: reasons.risk, disconnect: reasons.disconnect)
+        var trip = TripReasons(baseline: reasons.baseline, risk: reasons.risk, disconnect: reasons.disconnect)
         var action = priorAction
         if action == nil, settings.guardEnabled, let reason = reasons.baseline ?? reasons.risk ?? reasons.disconnect {
             let cause: GuardReceipt.Reason = if reasons.baseline != nil {
@@ -208,12 +209,21 @@ extension AppViewModel {
         // A check that just enforced a trip cannot also certify recovery.
         let mayRecover = action == nil && trip.reason == nil && pendingRiskDecisions == 0 &&
             (tripAtStart == nil || tripAtStart == passiveMonitor.revision.tripSequence)
+        lastRecoveryReview = mayRecover ? RecoveryReview.evaluate(
+            report, settings: settings, failedChecks: tripReasons.failedChecks
+        ) : .recheck
         verifiedRevision = mayRecover ? stamp : nil
         verifiedReportID = mayRecover ? report.id : nil
         if trip.reason != nil, settings.guardEnabled {
+            // Record evidence only after the enforcement path. Never delay a signal for presentation.
+            if trip.risk != nil {
+                for check in report.checks where check.status == .fail && check.id != "local.gateway_dns" {
+                    trip.failedChecks.insert(check.id)
+                }
+            }
             recordTrip(trip, at: report.timestamp)
-        } else if mayRecover, isGuardTripped, report.overallVerdict == .ready,
-                  settings.allowsLaunch(ip: report.snapshot.ipv4, country: report.snapshot.countryCode) {
+        } else if mayRecover, isGuardTripped, settings.recoveryMode != .manual,
+                  lastRecoveryReview.allowsLaunch, accepts(stamp) {
             clearGuardTripState()
         }
         notifyStatusBar()
@@ -237,11 +247,14 @@ extension AppViewModel {
     }
 
     private func recordTrip(_ reasons: TripReasons, at timestamp: Date) {
-        passiveMonitor.revision.recordTrip()
+        passiveMonitor.revision.invalidateRecovery()
         verifiedRevision = nil
         verifiedReportID = nil
         if let reason = reasons.baseline { tripReasons.baseline = reason }
-        if let reason = reasons.risk { tripReasons.risk = reason }
+        if let reason = reasons.risk {
+            tripReasons.risk = reason
+            tripReasons.failedChecks.formUnion(reasons.failedChecks)
+        }
         if let reason = reasons.disconnect { tripReasons.disconnect = reason }
         guardTrippedAt = timestamp
         notifyStatusBar()
@@ -335,7 +348,7 @@ extension AppViewModel {
         }
 
         var checkedIP: String?
-        if isGuardTrippedByBaselineOnly {
+        if isGuardTrippedByBaselineOnly, settings.recoveryMode == .byCause {
             let trip = passiveMonitor.revision.tripSequence
             let fresh = await quickProbe.fetchClaudeTraceQuickIP()
             guard let latestStamp = passiveMonitor.revision.launchRevision(since: stamp),
@@ -343,7 +356,8 @@ extension AppViewModel {
                   settings.enabledGuardTargets.contains(target) else { return false }
             stamp = latestStamp
             checkedIP = fresh?.ipv4
-            if !isChecking, !passiveMonitor.revision.isChecking, pendingRiskDecisions == 0, isGuardTrippedByBaselineOnly,
+            if settings.recoveryMode == .byCause, !isChecking, !passiveMonitor.revision.isChecking,
+               pendingRiskDecisions == 0, isGuardTrippedByBaselineOnly,
                trip == passiveMonitor.revision.tripSequence, let fresh,
                settings.allowsLaunch(ip: fresh.ipv4, country: fresh.loc) {
                 clearGuardTripState()
@@ -368,7 +382,7 @@ extension AppViewModel {
         return true
     }
 
-    /// Launches a guarded `.app` only when the latest check is `.ready` and the guard is not tripped.
+    /// Never launch automatically on recovery. Recheck authorization at the actual click.
     public func safelyLaunchGuardTarget(_ target: GuardTargetApp) {
         guard settings.enabledGuardTargets.contains(target), !ProcessGuardManager.isProtectedTarget(target) else { return }
         guard canSafelyLaunchProtectedApps else {

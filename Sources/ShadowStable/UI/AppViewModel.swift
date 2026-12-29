@@ -56,6 +56,7 @@ public final class AppViewModel {
         var baseline: String?
         var risk: String?
         var disconnect: String?
+        var failedChecks: Set<String> = []
         var reason: String? { risk ?? disconnect ?? baseline }
     }
     internal var tripReasons = TripReasons()
@@ -154,6 +155,7 @@ public final class AppViewModel {
     internal var launchGateInFlightPIDs: Set<Int32> = []
     internal let launchGateRevision = GuardRevision()
     internal var isShuttingDown = false
+    internal var lastRecoveryReview: RecoveryReview = .recheck
     internal var verifiedRevision: UInt64?
     internal var verifiedReportID: UUID?
     internal var monitorUpdateTask: Task<Void, Never>?
@@ -230,12 +232,12 @@ public final class AppViewModel {
         }
     }
 
-    /// Whether safe-launch shortcuts are currently permitted (clean `.ready` verdict & not tripped).
+    /// Only a fresh in-session review on the current route can enable a launch shortcut.
     public var canSafelyLaunchProtectedApps: Bool {
         guard !isShuttingDown, !isChecking, !passiveMonitor.revision.isChecking, !isGuardTripped, let report = latestReport,
               report.id == verifiedReportID, verifiedRevision == passiveMonitor.revision.current,
-              (-60...0).contains(report.timestamp.timeIntervalSinceNow),
-              currentIPv4 == report.snapshot.ipv4, report.overallVerdict == .ready else { return false }
+              RecoveryReview.isFresh(report),
+              currentIPv4 == report.snapshot.ipv4, lastRecoveryReview.allowsLaunch else { return false }
         return settings.allowsLaunch(ip: report.snapshot.ipv4, country: report.snapshot.countryCode)
     }
 
@@ -348,8 +350,9 @@ public final class AppViewModel {
         if enableLaunchGateObserver { installLaunchGateObserver() }
         await passiveMonitor.connect(GuardMonitorHooks(
             context: { [weak self] in
-                guard let self, !self.isShuttingDown else { return (.default, nil, false) }
-                return (self.settings, self.previousRecordedIP, self.needsCLIGate)
+                guard let self, !self.isShuttingDown else { return (.default, nil, false, false) }
+                let review = self.isGuardTripped && self.settings.recoveryMode != .manual && !self.isChecking
+                return (self.settings, self.previousRecordedIP, self.needsCLIGate, review)
             },
             cliGate: { [weak self] stamp, origin in
                 await self?.enforceCLIGate(stamp: stamp, origin: origin)
@@ -528,6 +531,7 @@ public final class AppViewModel {
             if launchConfirmation == stamp { passiveMonitor.revision.completeRecoveryReview(at: stamp) }
             return
         }
+        let wasLocked = isGuardTripped
         let action = await acceptReport(report, priorAction: nil, stamp: stamp, origin: origin,
                                         confirmedAllowed: review.confirmedAllowed || launchConfirmation == stamp,
                                         tripAtStart: trip)
@@ -542,8 +546,15 @@ public final class AppViewModel {
             latestReport = savedReport
             lastErrorMessage = nil
             if action == nil && trigger == .manualClick {
-                showToast(L10n.text("toast.saved", savedReport.overallVerdict.shortLabel),
-                          style: savedReport.overallVerdict == .ready ? .success : .warning)
+                let attention = ReportAttention(savedReport, rules: settings.checkAlerts)
+                if isGuardTripped {
+                    showToast(L10n.text("recovery.stillLocked"), style: .warning)
+                } else if wasLocked, verifiedReportID == savedReport.id, lastRecoveryReview.allowsLaunch {
+                    showToast(L10n.text("recovery.released"), style: .success)
+                } else {
+                    let label = attention.noPendingAlerts ? L10n.text("ui.menu.noAlerts") : attention.verdict.shortLabel
+                    showToast(L10n.text("toast.saved", label), style: attention.verdict == .ready ? .success : .warning)
+                }
             }
         } catch {
             if let action {

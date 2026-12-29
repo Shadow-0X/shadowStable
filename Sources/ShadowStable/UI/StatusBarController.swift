@@ -33,6 +33,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     // Dynamic menu items
     private let verdictItem = NSMenuItem(title: L10n.text("menu.ready"), action: nil, keyEquivalent: "")
     private let alertSummaryItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let flagItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let ipItem = NSMenuItem(title: L10n.text("menu.checkingIP"), action: #selector(handleCopyIP), keyEquivalent: "")
     private let detailItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let baselineItem = NSMenuItem(title: L10n.text("menu.noBaseline"), action: nil, keyEquivalent: "")
@@ -74,6 +75,8 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         menu.delegate = self
 
         verdictItem.isEnabled = false
+        flagItem.isEnabled = false
+        flagItem.isHidden = true
         alertSummaryItem.isEnabled = false
         alertSummaryItem.isHidden = true
         detailItem.isEnabled = false
@@ -127,6 +130,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(verdictItem)
         menu.addItem(alertSummaryItem)
+        menu.addItem(flagItem)
         menu.addItem(ipItem)
         menu.addItem(detailItem)
         menu.addItem(baselineItem)
@@ -225,52 +229,59 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     // Keep display rules local to the menu. Neither the report nor guard policy is rewritten.
     struct MenuAlerts {
-        let verdict: OverallVerdict?
+        private(set) var verdict: OverallVerdict?
         private(set) var mutedCount = 0
         private var failures = false
         private var count = 0
         private var titles: [String] = []
+        private var flagLine: Line?
+        private var showScoreOnly = false
 
         init(report: StabilityReport?, rules: [String: CheckAlertRule]) {
             guard let report else { verdict = nil; return }
-            var mutedWarning = false
-            var mutedFailure = false
-            for item in report.checks {
-                if rules[item.id]?.action(for: item) == .mute {
-                    mutedCount += 1
-                    if item.status == .warn { mutedWarning = true }
-                    if item.status == .fail { mutedFailure = true }
-                    continue
+            let summary = ReportAttention(report, rules: rules) { item, muted in
+                let isFlag = item.id == "rep.security_flags" && (item.status == .warn || item.status == .fail)
+                if isFlag { showScoreOnly = true }
+                guard !muted else { return }
+                if isFlag {
+                    flagLine = Self.line(item.status.displayName + " · " + item.alertTitle, failure: item.status == .fail)
                 }
-                // Only the two leading titles of the highest visible severity are shown.
                 if item.status == .fail && !failures {
                     failures = true
                     count = 0
                     titles.removeAll(keepingCapacity: true)
                 }
-                guard item.status == (failures ? .fail : .warn) else { continue }
+                guard item.status == (failures ? .fail : .warn) else { return }
                 count += 1
-                if count <= 2 { titles.append(item.displayTitle) }
+                if !isFlag && titles.count < 2 { titles.append(item.alertTitle) }
             }
-            // A mute cannot clear an independent IP change or a verdict with no matching row.
-            if failures || (report.overallVerdict == .blocked && !mutedFailure) {
-                verdict = .blocked
-            } else if count > 0 || report.ipChangedFromPrevious || report.matchesBaseline == false
-                        || (report.overallVerdict == .caution && !mutedWarning) {
-                verdict = .caution
-            } else {
-                verdict = .ready
-            }
+            mutedCount = summary.mutedCount
+            verdict = summary.verdict
         }
 
-        var summaryLine: (text: String, symbol: String, color: NSColor)? {
-            guard count > 0 else { return nil }
+        typealias Line = (text: String, symbol: String, color: NSColor)
+
+        var summaryLine: Line? {
+            guard !titles.isEmpty else { return flagLine }
             let names = titles.joined(separator: L10n.text("list.separator"))
             let extra = count > 2 ? L10n.text("menu.total", count) : ""
-            if failures {
-                return (L10n.text("menu.failures", names, extra), "xmark.octagon.fill", .systemRed)
+            let text = L10n.text(failures ? "menu.failures" : "menu.warnings", names, extra)
+            return Self.line(text, failure: failures)
+        }
+
+        var additionalFlagLine: Line? { titles.isEmpty ? nil : flagLine }
+
+        func trustText(_ snapshot: IPSnapshot) -> String? {
+            if showScoreOnly {
+                guard let score = snapshot.riskScore, (0...100).contains(score) else { return nil }
+                return L10n.text("trust.score", Int(score.rounded()))
             }
-            return (L10n.text("menu.warnings", names, extra), "exclamationmark.triangle.fill", .systemOrange)
+            return UIFormatters.trustScoreDisplayText(score: snapshot.riskScore, label: snapshot.riskLabel)
+        }
+
+        private static func line(_ text: String, failure: Bool) -> Line {
+            failure ? (text, "xmark.octagon.fill", .systemRed)
+                    : (text, "exclamationmark.triangle.fill", .systemOrange)
         }
     }
 
@@ -318,7 +329,9 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     private func reportTitle(_ alerts: MenuAlerts) -> String {
         guard let report = viewModel.latestReport, let verdict = alerts.verdict else { return L10n.text("ui.menu.noReport") }
         let label = switch verdict {
-        case .ready: L10n.text(alerts.mutedCount > 0 ? "ui.menu.noAlerts" : "ui.pastPass")
+        case .ready:
+            if alerts.mutedCount == 0 { L10n.text("ui.pastPass") }
+            else { L10n.text(viewModel.showsGuardLock ? "recovery.muted" : "ui.menu.noAlerts") }
         case .caution: L10n.text("ui.pastWarn")
         case .blocked: L10n.text("ui.pastFail")
         }
@@ -339,9 +352,10 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         guard viewModel.showsGuardLock else { return nil }
         let reasons = viewModel.tripReasons
         var parts: [String] = []
-        if reasons.risk != nil { parts.append(L10n.text("ui.menu.risk")) }
+        if reasons.risk != nil && !viewModel.priorChecksCleared { parts.append(L10n.text("ui.menu.risk")) }
         if reasons.disconnect != nil { parts.append(L10n.text("ui.menu.disconnect")) }
         if reasons.baseline != nil { parts.append(L10n.text("ui.menu.mismatch")) }
+        parts.append(viewModel.recoveryHint)
         return parts.joined(separator: L10n.text("list.separator"))
     }
 
@@ -355,6 +369,8 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         parts.append(viewModel.egressLabel)
         if !viewModel.canSafelyLaunchProtectedApps { parts.append(L10n.text("ui.menu.unavailable")) }
         parts.append(reportTitle(alerts))
+        if let summary = alerts.summaryLine { parts.append(summary.text) }
+        if let flags = alerts.additionalFlagLine { parts.append(flags.text) }
         if let reading = viewModel.egress.reading {
             let colo = reading.colo.map { " (\($0))" } ?? ""
             parts.append(L10n.text("ui.menu.ip", reading.ip, colo))
@@ -430,13 +446,14 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         // Apply current presentation rules to the last completed check.
         verdictItem.title = reportTitle(alerts)
         verdictItem.image = symbolImage("clock", color: .secondaryLabelColor)
-        if let alertLine = alerts.summaryLine {
-            alertSummaryItem.title = alertLine.text
-            alertSummaryItem.image = symbolImage(alertLine.symbol, color: alertLine.color)
-            alertSummaryItem.isHidden = false
-        } else {
-            alertSummaryItem.isHidden = true
+        func show(_ line: MenuAlerts.Line?, in item: NSMenuItem) {
+            item.isHidden = line == nil
+            guard let line else { return }
+            item.title = line.text
+            item.image = symbolImage(line.symbol, color: line.color)
         }
+        show(alerts.summaryLine, in: alertSummaryItem)
+        show(alerts.additionalFlagLine, in: flagItem)
 
         let reading = viewModel.egress.reading
         ipItem.representedObject = reading?.ip
@@ -459,10 +476,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
             if let colo = snapshot.cloudflareColo {
                 parts.append("CF:\(colo)")
             }
-            if let trust = UIFormatters.trustScoreDisplayText(
-                score: snapshot.riskScore,
-                label: snapshot.riskLabel
-            ) {
+            if let trust = alerts.trustText(snapshot) {
                 parts.append(trust)
             }
             if parts.isEmpty {
@@ -581,7 +595,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
         if !allowed {
             let hint = NSMenuItem(
-                title: viewModel.isGuardTripped ? L10n.text("menu.lockHint") : L10n.text("menu.checkHint"),
+                title: viewModel.safeLaunchHint,
                 action: nil,
                 keyEquivalent: ""
             )

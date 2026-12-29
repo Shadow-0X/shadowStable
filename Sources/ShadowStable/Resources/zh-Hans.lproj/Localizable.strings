@@ -11,7 +11,9 @@
 "ai.scope" = "预览最新报告的原始分项状态和近期趋势，最多取 20 条历史记录。摘要不含 IP、时间戳、应用名称、路径或备注。";
 "ai.storage" = "建议保存到不参与云同步的本地文件夹。清空应用历史不会删除导出的摘要。";
 "ai.title" = "本地 AI 检查";
-"alerts.boundary" = "菜单栏图标和提醒摘要仅排除该项已忽略的状态。原始计数、总评、历史、通知和守护判定不变。";
+"alerts.core" = "忽略「留意」只适用于支付异常。核心服务未全部通过时仍会提醒。";
+"alerts.udp" = "即使忽略「留意」，实测 UDP 与 TCP 出口不一致时仍会提醒。";
+"alerts.boundary" = "忽略只影响提醒显示，原始结果、系统通知和防护规则不变。忽略提醒不会解锁。";
 "alerts.edit" = "编辑提醒规则";
 "alerts.hide" = "收起已忽略的 {0} 项";
 "alerts.limit" = "耗时超过此值时置顶";
@@ -120,6 +122,8 @@
 "csv.verdict" = "综合结论";
 "csv.yes" = "是";
 
+"dependency.coreAlert" = "核心服务未全部通过";
+"dependency.paymentAlert" = "Stripe 支付连接异常";
 "dependency.counts" = "核心 {0}/{1} · Stripe {2}/{3}";
 "dependency.chat" = "{0}。日常模式下仅作参考。订阅或绑卡前请确认 Stripe 可用。";
 "dependency.coreError" = "核心认证/遥测 ({0}/{1}) 异常：{2}";
@@ -238,11 +242,17 @@
 "flags.clean" = "未命中风险标记";
 "flags.high" = "命中高危标记：{0}";
 "flags.incomplete" = "核验未完成";
+"flags.legacyTitle" = "代理 / VPN / Tor / 滥用标记";
+"flags.matched" = "命中风险标记：{0}";
 "flags.noScore" = "滥用评分未知";
 "flags.none" = "VPN/Proxy/Tor/Crawler/Abuser 全无 · {0}";
 "flags.partial" = "风险标记核验未完成";
 "flags.partialHint" = "主风险库缺少完整标记，备用库无法确认全部安全项。";
 "flags.source" = "来源 {0} · {1}";
+"flags.type.abuse" = "滥用";
+"flags.type.crawler" = "爬虫";
+"flags.type.proxy" = "代理";
+"flags.unrecorded" = "旧记录未保存命中类型";
 "flags.warning" = "命中标记：{0}";
 
 "force.confirm" = "确认立即强行关闭受保护软件？";
@@ -277,7 +287,7 @@
 "guard.confirmWarning" = "已选目标：{0}。启用后，首次检测就可能命中规则。命中时会立即发送 SIGKILL 强行关闭，不再询问，未保存的内容可能丢失。";
 "guard.description" = "首次使用时默认仅监测。启用熔断后，一旦命中所选风险规则，立即向选中的进程发送 SIGKILL 强行关闭，未保存的内容可能丢失。";
 "guard.enable" = "启用异常熔断";
-"guard.gate" = "锁定期间，门禁会在图形应用启动后尝试关停，应用可能已发出请求。仅因偏离基线锁定时，复核通过可解锁。命令行工具仅在持续监测且因风险或断网锁定时才有持续门禁。";
+"guard.gate" = "门禁会尝试关停重启的受控应用，应用可能已发出请求。CLI 门禁需要持续监测。按原因复核时，单独的基线偏离以主站复核为准。";
 "guard.lastClosed" = "最近熔断记录（{0}）· 已发送 SIGKILL：{1}";
 "guard.lastFailed" = "最近熔断记录（{0}）· SIGKILL 发送失败：{1}";
 "guard.lastPartial" = "最近熔断记录（{0}）· 已发送 SIGKILL：{1} · 发送失败：{2}";
@@ -400,7 +410,7 @@
 "menu.autoResume" = "异常熔断：已暂停至 {0}（自动恢复）";
 "menu.baseline" = "基线：{0}";
 "menu.busy" = "正在检测中…";
-"menu.checkHint" = "请先检测，并在通过后 60 秒内启动。";
+"menu.checkHint" = "请复核网络，在允许启动后 60 秒内打开。";
 "menu.checking" = "状态：正在检测";
 "menu.checkingIP" = "出口 IP：检测中…";
 "menu.copyIP" = "出口 IP：{0}（点击复制）";
@@ -586,7 +596,7 @@
 "probe.pair" = "{0}；{1}";
 "probe.rep.ip_type.title" = "IP 类型属性";
 "probe.rep.region_support.title" = "Claude 支持地区";
-"probe.rep.security_flags.title" = "代理 / VPN / Tor / 滥用标记";
+"probe.rep.security_flags.title" = "风险标记";
 "probe.rep.trust_score.title" = "信任评分 (Trust Score)";
 "probe.temporary" = "暂不可达";
 "probe.unavailable" = "暂不可查";
@@ -642,6 +652,29 @@
 "runtime.keepRunningHint" = "关闭窗口后应用保留在菜单栏，重新打开主面板会触发检测并记录结果。";
 "runtime.login" = "登录时自动启动 (LaunchAgent)";
 "runtime.loginHint" = "仅在手动开启时写入 ~/Library/LaunchAgents/{0}，关闭后立即删除。";
+"recovery.muted" = "检测提醒已忽略";
+"recovery.title" = "门禁恢复与网络环境";
+"recovery.mode" = "解锁方式";
+"recovery.byCause" = "按原因复核";
+"recovery.strict" = "严格复核";
+"recovery.manual" = "仅手动";
+"recovery.byCauseHint" = "复核原异常和当前出口。返回允许的 IP 时须两次实测一致。仍有未解决的风险时保持锁定，解锁后不会自动打开应用。";
+"recovery.strictHint" = "仅在完整检测通过且出口获准后自动解锁。已忽略的警告也会阻止解锁。";
+"recovery.manualHint" = "复核只更新结果。请确认风险解除后，手动管理锁定。";
+"recovery.expectedUDP" = "预期阻断公网 UDP";
+"recovery.expectedUDPHint" = "仅在网关已限制公网 UDP 时开启。按原因复核时，若两次主站出口一致且获准，单纯的 STUN 超时可不阻止恢复。UDP 仍未核验，实测不一致或原泄漏未排除时仍锁定。";
+"recovery.recheck" = "等待复核，请确认网络已恢复";
+"recovery.manualLock" = "已设为仅手动解锁";
+"recovery.payment" = "Stripe 支付连接尚未恢复";
+"recovery.udp" = "STUN 超时，UDP 出口尚未核验";
+"recovery.both" = "UDP 尚未核验，Stripe 支付连接异常";
+"recovery.unauthorized" = "出口地址或地区未获确认";
+"recovery.strictLock" = "严格模式要求完整检测通过";
+"recovery.proof" = "复核证据不足，请核对基线和两次主站出口";
+"recovery.unresolved" = "仍需核验 · {0}";
+"recovery.cleared" = "上次复核已恢复 · {0}";
+"recovery.stillLocked" = "已保存复核结果，门禁仍锁定";
+"recovery.released" = "复核完成，门禁已解除";
 "runtime.stripeHint" = "订阅或绑卡时请关闭。开启后仍检测 Stripe，仅当 6 个核心域全部可达时，Stripe 异常只作参考。下次完整检测生效。";
 "runtime.title" = "探测策略与运行选项";
 
@@ -805,6 +838,7 @@
 "toast.saved" = "检测完成并已记录 · {0}";
 
 "trigger.gate" = "熔断门禁";
+"trigger.background" = "后台巡检";
 "trigger.ip" = "被动·IP变化";
 "trigger.manual" = "手动点击";
 "trigger.network" = "被动·网络变化";
@@ -913,7 +947,7 @@
 "ui.history.passive" = "后台";
 "ui.history.result" = "当时结果";
 "ui.history.risk" = "有风险";
-"ui.history.riskLabel" = "风险标签";
+"ui.history.riskLabel" = "信任评分";
 "ui.history.search" = "IP、地区、机构、备注";
 "ui.history.viewNote" = "查看备注";
 "ui.history.statistics" = "记录统计与后台监测";

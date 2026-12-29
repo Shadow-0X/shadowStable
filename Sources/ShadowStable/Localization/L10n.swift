@@ -100,10 +100,7 @@ enum L10n {
     private static let current = language == .english ? fallback : table(for: language)
 
     /// Stable built-in identifiers only. Stored reports may contain untrusted strings.
-    static let checkIDs = Set(fallback.keys.compactMap { key -> String? in
-        guard key.hasPrefix("probe."), key.hasSuffix(".title") else { return nil }
-        return String(key.dropFirst("probe.".count).dropLast(".title".count))
-    })
+    static let checkIDs = CheckItemResult.builtInIDs
 
     // Read exactly one table so a missing translation can't be masked by
     // Foundation's automatic bundle fallback. Some SwiftPM versions lowercase lproj names.

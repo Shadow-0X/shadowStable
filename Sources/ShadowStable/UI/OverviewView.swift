@@ -147,7 +147,7 @@ struct OverviewView: View {
     private func reportHeader(_ report: StabilityReport, reveal: @escaping () -> Void) -> some View {
         sectionTitle(L10n.text("ui.report")) {
             HStack(spacing: 12) {
-                Text(UIFormatters.fullTimestamp(report.timestamp) + " · " + report.trigger.displayName)
+                Text(UIFormatters.fullTimestamp(report.timestamp) + " · " + report.trigger.label(ipChanged: report.ipChangedFromPrevious))
                     .foregroundStyle(Color.ssSecondary).font(.system(size: 12)).monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -161,10 +161,19 @@ struct OverviewView: View {
 
     private func reportMetrics(_ report: StabilityReport) -> some View {
         let matched = report.matchesBaseline
+        let attention = ReportAttention(report, rules: viewModel.settings.checkAlerts)
         return HStack(alignment: .top, spacing: 12) {
             metric("ui.result") {
-                Label(viewModel.lastReportTitle, systemImage: "clock")
-                    .foregroundStyle(report.overallVerdict == .ready ? Color.ssPrimary : report.overallVerdict.accentColor)
+                if attention.noPendingAlerts {
+                    Label(L10n.text(viewModel.showsGuardLock ? "recovery.muted" : "ui.menu.noAlerts"),
+                          systemImage: "bell.slash")
+                        .foregroundStyle(Color.ssPrimary)
+                    Text(L10n.text("ui.menu.mutedCount", attention.mutedCount))
+                        .font(.caption).foregroundStyle(Color.ssSecondary)
+                } else {
+                    Label(viewModel.lastReportTitle, systemImage: "clock")
+                        .foregroundStyle(attention.verdict == .ready ? Color.ssPrimary : attention.verdict.accentColor)
+                }
             }
             Spacer(minLength: 0)
             metric("ui.ipv4") {

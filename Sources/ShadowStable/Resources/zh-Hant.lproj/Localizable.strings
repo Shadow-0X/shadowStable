@@ -11,7 +11,9 @@
 "ai.scope" = "預覽最近報告的原始分項狀態與最近 20 筆以內的歷史趨勢。摘要不含 IP、時間戳記、應用程式名稱、路徑或備註。";
 "ai.storage" = "建議儲存到不會同步至雲端的本機檔案夾。清除歷史不會刪除匯出的摘要。";
 "ai.title" = "本機 AI 檢查";
-"alerts.boundary" = "選單列圖示與提醒摘要僅排除該項已忽略的狀態。原始計數、總評、歷史、通知與防護判定不變。";
+"alerts.core" = "忽略「留意」只適用於付款異常。核心服務未全部通過時仍會提醒。";
+"alerts.udp" = "即使忽略「留意」，實測 UDP 與 TCP 出口不一致時仍會提醒。";
+"alerts.boundary" = "忽略只影響提醒顯示，原始結果、系統通知和防護規則不變。忽略提醒不會解鎖。";
 "alerts.edit" = "編輯提醒規則";
 "alerts.hide" = "收合已忽略的 {0} 項";
 "alerts.limit" = "耗時超過此值時置頂";
@@ -120,6 +122,8 @@
 "csv.verdict" = "綜合結果";
 "csv.yes" = "是";
 
+"dependency.coreAlert" = "核心服務未全部通過";
+"dependency.paymentAlert" = "Stripe 付款連線異常";
 "dependency.counts" = "核心 {0}/{1} · Stripe {2}/{3}";
 "dependency.chat" = "{0}。日常模式下僅供參考。訂閱或綁卡前請確認 Stripe 可用。";
 "dependency.coreError" = "核心認證/遙測 ({0}/{1}) 異常：{2}";
@@ -238,11 +242,17 @@
 "flags.clean" = "未命中風險標記";
 "flags.high" = "命中高危標記：{0}";
 "flags.incomplete" = "核驗未完成";
+"flags.legacyTitle" = "代理 / VPN / Tor / 濫用標記";
+"flags.matched" = "命中風險標記：{0}";
 "flags.noScore" = "濫用評分未知";
 "flags.none" = "VPN/Proxy/Tor/Crawler/Abuser 全無 · {0}";
 "flags.partial" = "風險標記核驗未完成";
 "flags.partialHint" = "主風險庫缺少完整標記，備用庫無法確認全部安全項。";
 "flags.source" = "來源 {0} · {1}";
+"flags.type.abuse" = "濫用";
+"flags.type.crawler" = "爬蟲";
+"flags.type.proxy" = "代理";
+"flags.unrecorded" = "舊記錄未儲存命中類型";
 "flags.warning" = "命中標記：{0}";
 
 "force.confirm" = "確認立即強制結束受保護軟體？";
@@ -277,7 +287,7 @@
 "guard.confirmWarning" = "已選目標：{0}。啟用後，首次檢測就可能命中規則。命中時會立即傳送 SIGKILL 強制結束，不再詢問，未儲存的內容可能遺失。";
 "guard.description" = "首次使用時預設僅監測。啟用熔斷後，一旦命中所選風險規則，立即向選取的程序傳送 SIGKILL 強制結束，未儲存的內容可能遺失。";
 "guard.enable" = "啟用異常熔斷";
-"guard.gate" = "鎖定期間，門禁會在圖形介面 App 啟動後嘗試強制結束，App 可能已送出請求。若僅因偏離基線而鎖定，複核通過後可解鎖。命令列工具僅在持續監測且因風險或斷網而鎖定時才有持續門禁。";
+"guard.gate" = "門禁會嘗試關閉重新啟動的受控程式，程式可能已發出請求。CLI 門禁需要持續監測。按原因複檢時，單獨的基準偏離以主站複檢為準。";
 "guard.lastClosed" = "最近熔斷記錄（{0}）· 已傳送 SIGKILL：{1}";
 "guard.lastFailed" = "最近熔斷記錄（{0}）· SIGKILL 傳送失敗：{1}";
 "guard.lastPartial" = "最近熔斷記錄（{0}）· 已傳送 SIGKILL：{1} · 傳送失敗：{2}";
@@ -400,7 +410,7 @@
 "menu.autoResume" = "異常熔斷：已暫停至 {0}（自動恢復）";
 "menu.baseline" = "基線：{0}";
 "menu.busy" = "正在檢測中…";
-"menu.checkHint" = "請先檢測，並在通過後 60 秒內啟動。";
+"menu.checkHint" = "請複檢網路，在允許啟動後 60 秒內開啟。";
 "menu.checking" = "狀態：正在檢測";
 "menu.checkingIP" = "出口 IP：檢測中…";
 "menu.copyIP" = "出口 IP：{0}（按一下拷貝）";
@@ -586,7 +596,7 @@
 "probe.pair" = "{0}；{1}";
 "probe.rep.ip_type.title" = "IP 類型屬性";
 "probe.rep.region_support.title" = "Claude 支援地區";
-"probe.rep.security_flags.title" = "代理 / VPN / Tor / 濫用標記";
+"probe.rep.security_flags.title" = "風險標記";
 "probe.rep.trust_score.title" = "信任評分 (Trust Score)";
 "probe.temporary" = "暫不可達";
 "probe.unavailable" = "暫不可查";
@@ -642,6 +652,29 @@
 "runtime.keepRunningHint" = "關閉視窗後應用程式保留在選單列，重新開啟主面板會觸發檢測並記錄結果。";
 "runtime.login" = "登入時自動啟動 (LaunchAgent)";
 "runtime.loginHint" = "僅在手動開啟時寫入 ~/Library/LaunchAgents/{0}，關閉後立即刪除。";
+"recovery.muted" = "檢測提醒已忽略";
+"recovery.title" = "門禁恢復與網路環境";
+"recovery.mode" = "解鎖方式";
+"recovery.byCause" = "按原因複檢";
+"recovery.strict" = "嚴格複檢";
+"recovery.manual" = "僅手動";
+"recovery.byCauseHint" = "複檢原異常和目前出口。返回允許的 IP 時須兩次實測一致。風險未解除時維持鎖定，解鎖後不會自動開啟程式。";
+"recovery.strictHint" = "僅在完整檢測通過且出口獲准後自動解鎖。已忽略的警告也會阻止解鎖。";
+"recovery.manualHint" = "複檢只更新結果。請確認風險解除後，手動管理鎖定。";
+"recovery.expectedUDP" = "預期封鎖公網 UDP";
+"recovery.expectedUDPHint" = "僅在閘道已限制公網 UDP 時開啟。按原因複檢時，若兩次主站出口一致且獲准，單純的 STUN 逾時可不阻止恢復。UDP 仍未核驗，實測不一致或原洩漏未排除時仍鎖定。";
+"recovery.recheck" = "等待複檢，請確認網路已恢復";
+"recovery.manualLock" = "已設為僅手動解鎖";
+"recovery.payment" = "Stripe 付款連線尚未恢復";
+"recovery.udp" = "STUN 逾時，UDP 出口尚未核驗";
+"recovery.both" = "UDP 尚未核驗，Stripe 付款連線異常";
+"recovery.unauthorized" = "出口位址或地區未獲確認";
+"recovery.strictLock" = "嚴格模式要求完整檢測通過";
+"recovery.proof" = "複檢證據不足，請核對基準和兩次主站出口";
+"recovery.unresolved" = "仍需核驗 · {0}";
+"recovery.cleared" = "上次複檢已恢復 · {0}";
+"recovery.stillLocked" = "已儲存複檢結果，門禁仍鎖定";
+"recovery.released" = "複檢完成，門禁已解除";
 "runtime.stripeHint" = "訂閱或綁卡時請關閉。開啟後仍檢測 Stripe，僅在 6 個核心網域皆可連線時，Stripe 異常僅供參考。下次完整檢測生效。";
 "runtime.title" = "探測策略與執行選項";
 
@@ -805,6 +838,7 @@
 "toast.saved" = "檢測完成並已記錄 · {0}";
 
 "trigger.gate" = "熔斷門禁";
+"trigger.background" = "背景檢查";
 "trigger.ip" = "被動·IP變化";
 "trigger.manual" = "手動檢測";
 "trigger.network" = "被動·網路變化";
@@ -913,7 +947,7 @@
 "ui.history.passive" = "背景";
 "ui.history.result" = "當時結果";
 "ui.history.risk" = "有風險";
-"ui.history.riskLabel" = "風險標籤";
+"ui.history.riskLabel" = "信任評分";
 "ui.history.search" = "IP、地區、機構、備註";
 "ui.history.viewNote" = "檢視備註";
 "ui.history.statistics" = "記錄統計與背景監測";

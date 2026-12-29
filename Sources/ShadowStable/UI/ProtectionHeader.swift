@@ -3,7 +3,7 @@ import SwiftUI
 // Use the existing policy presentation for all surfaces. A report describes a past check only.
 extension AppViewModel {
     // App launches are observed independently of the monitor. Only the running
-    // sampler can enforce a CLI gate, and a baseline-only trip does not request it.
+    // sampler can enforce a CLI gate. In by-cause mode a baseline-only trip uses a fresh trace.
     private var relaunchPresentation: (locked: Bool, title: String, hint: String) {
         guard showsGuardLock, settings.blockRelaunchWhileTripped, settings.hasEffectiveGuardRule else {
             return (false, "ui.tripped", "ui.tripHint")
@@ -54,6 +54,44 @@ extension AppViewModel {
             if recheckingEgress { return .ssAccent }
             return currentIPv4 == nil ? .ssSecondary : .ssOK
         default: return .ssWarning
+        }
+    }
+
+    var safeLaunchHint: String {
+        if isGuardTripped { return recoveryHint }
+        guard !lastRecoveryReview.allowsLaunch, let report = latestReport,
+              report.id == verifiedReportID, verifiedRevision == passiveMonitor.revision.current,
+              RecoveryReview.isFresh(report) else { return L10n.text("menu.checkHint") }
+        return recoveryHint
+    }
+
+    var recoveryHint: String {
+        if isChecking || passiveStatus.isRechecking { return L10n.text("check.busy") }
+        if isGuardTripped && settings.recoveryMode == .manual { return L10n.text("recovery.manualLock") }
+        guard let report = latestReport, report.id == verifiedReportID,
+              verifiedRevision == passiveMonitor.revision.current else { return L10n.text("recovery.recheck") }
+        switch lastRecoveryReview {
+        case .payment:
+            if !settings.expectPublicUDPBlocked && report.checks.contains(where: { $0.evidence == .stunTimeoutWithReference }) {
+                return L10n.text("recovery.both")
+            }
+            return L10n.text("recovery.payment")
+        case .udp: return L10n.text("recovery.udp")
+        case .unauthorized: return L10n.text("recovery.unauthorized")
+        case .strict: return L10n.text("recovery.strictLock")
+        case .missingProof: return L10n.text("recovery.proof")
+        case .unresolved(let id):
+            let name = report.checks.first { $0.id == id }?.alertTitle ?? id
+            return L10n.text("recovery.unresolved", name)
+        default: return L10n.text("recovery.recheck")
+        }
+    }
+
+    var priorChecksCleared: Bool {
+        guard !tripReasons.failedChecks.isEmpty, let report = latestReport, report.id == verifiedReportID,
+              verifiedRevision == passiveMonitor.revision.current else { return false }
+        return tripReasons.failedChecks.allSatisfy { id in
+            report.checks.contains { $0.id == id && RecoveryReview.cleared($0, settings: settings) }
         }
     }
 
@@ -227,15 +265,25 @@ struct GuardReasonsView: View {
     let viewModel: AppViewModel
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let risk = viewModel.tripReasons.risk { reason(risk, icon: "exclamationmark.triangle") }
+            if let risk = viewModel.tripReasons.risk {
+                if viewModel.priorChecksCleared {
+                    let names = viewModel.latestReport?.checks.compactMap { check in
+                        viewModel.tripReasons.failedChecks.contains(check.id) ? check.displayTitle : nil
+                    }.joined(separator: L10n.text("list.separator")) ?? risk
+                    reason(L10n.text("recovery.cleared", names), icon: "checkmark.circle", tint: .ssSecondary)
+                } else {
+                    reason(risk, icon: "exclamationmark.triangle")
+                }
+            }
             if let offline = viewModel.tripReasons.disconnect { reason(offline, icon: "wifi.slash") }
             if let mismatch = viewModel.tripReasons.baseline { reason(mismatch, icon: "arrow.left.arrow.right") }
+            reason(viewModel.recoveryHint, icon: "lock", tint: .ssWarning)
         }
     }
 
-    private func reason(_ text: String, icon: String) -> some View {
+    private func reason(_ text: String, icon: String, tint: Color = .ssRisk) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: icon).foregroundStyle(Color.ssRisk).frame(width: 18)
+            Image(systemName: icon).foregroundStyle(tint).frame(width: 18)
             Text(text).foregroundStyle(Color.ssPrimary).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }

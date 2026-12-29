@@ -1054,7 +1054,7 @@ public enum VerdictEvaluator {
         case .ready:
             summary = L10n.text("summary.ready", ipPart, passCount, infoCount)
         case .caution:
-            let highlights = warnChecks.prefix(2).map(\.title).joined(separator: L10n.text("list.separator"))
+            let highlights = warnChecks.prefix(2).map(\.alertTitle).joined(separator: L10n.text("list.separator"))
             if !highlights.isEmpty {
                 summary = L10n.text("summary.warning", ipPart, warnChecks.count, highlights)
             } else if matchesBaseline == false {
@@ -1063,7 +1063,7 @@ public enum VerdictEvaluator {
                 summary = L10n.text("summary.change", ipPart)
             }
         case .blocked:
-            let highlights = failChecks.prefix(2).map(\.title).joined(separator: L10n.text("list.separator"))
+            let highlights = failChecks.prefix(2).map(\.alertTitle).joined(separator: L10n.text("list.separator"))
             summary = L10n.text("summary.blocked", failChecks.count, highlights)
         }
 

@@ -438,24 +438,24 @@ public enum RiskConsensusEvaluator {
 
     /// Evaluates `rep.security_flags` across primary + secondary risk sources.
     public static func evaluateSecurityFlags(consensus: RiskConsensusResult) -> CheckItemResult {
-        var severeFlags: [String] = []
-        var warnFlags: [String] = []
+        var severeFlags: [SecurityFlagResult.Flag] = []
+        var warnFlags: [SecurityFlagResult.Flag] = []
 
-        func appendUnique(_ flag: String, to list: inout [String]) {
+        func appendUnique(_ flag: SecurityFlagResult.Flag, to list: inout [SecurityFlagResult.Flag]) {
             if !list.contains(flag) {
                 list.append(flag)
             }
         }
 
         for info in [consensus.primary, consensus.proxyCheck].compactMap({ $0 }) {
-            if info.isTor == true { appendUnique("Tor", to: &severeFlags) }
-            if info.isAbuser == true { appendUnique("Abuser", to: &severeFlags) }
-            if info.isVPN == true { appendUnique("VPN", to: &warnFlags) }
-            if info.isProxy == true { appendUnique("Proxy", to: &warnFlags) }
-            if info.isCrawler == true { appendUnique("Crawler", to: &warnFlags) }
+            if info.isTor == true { appendUnique(.tor, to: &severeFlags) }
+            if info.isAbuser == true { appendUnique(.abuser, to: &severeFlags) }
+            if info.isVPN == true { appendUnique(.vpn, to: &warnFlags) }
+            if info.isProxy == true { appendUnique(.proxy, to: &warnFlags) }
+            if info.isCrawler == true { appendUnique(.crawler, to: &warnFlags) }
         }
         if consensus.blackboxIsProxy == true {
-            appendUnique("Proxy", to: &warnFlags)
+            appendUnique(.proxy, to: &warnFlags)
         }
 
         let abuserDetail = consensus.primary?.abuserScore.map { "abuser_score: \($0)" } ?? L10n.text("flags.noScore")
@@ -467,29 +467,17 @@ public enum RiskConsensusEvaluator {
             return srcs.joined(separator: " + ")
         }()
 
-        if !severeFlags.isEmpty {
-            let all = (severeFlags + warnFlags).joined(separator: " / ")
+        if !severeFlags.isEmpty || !warnFlags.isEmpty {
+            let hits = severeFlags + warnFlags
+            let all = hits.map(\.rawValue).joined(separator: " / ")
             return CheckItemResult(
                 id: "rep.security_flags",
                 category: .reputation,
                 title: L10n.text("probe.rep.security_flags.title"),
-                status: .fail,
-                value: L10n.text("flags.high", all),
+                status: severeFlags.isEmpty ? .warn : .fail,
+                value: L10n.text(severeFlags.isEmpty ? "flags.warning" : "flags.high", all),
                 detail: L10n.text("flags.source", sourceSummary, abuserDetail),
-                latencyMs: nil
-            )
-        }
-
-        if !warnFlags.isEmpty {
-            let all = warnFlags.joined(separator: " / ")
-            return CheckItemResult(
-                id: "rep.security_flags",
-                category: .reputation,
-                title: L10n.text("probe.rep.security_flags.title"),
-                status: .warn,
-                value: L10n.text("flags.warning", all),
-                detail: L10n.text("flags.source", sourceSummary, abuserDetail),
-                latencyMs: nil
+                securityFlags: .matched(hits)
             )
         }
 
@@ -501,7 +489,7 @@ public enum RiskConsensusEvaluator {
                 status: .warn,
                 value: L10n.text("flags.partial"),
                 detail: L10n.text("flags.partialHint"),
-                latencyMs: nil
+                securityFlags: .incomplete
             )
         }
 
@@ -520,7 +508,7 @@ public enum RiskConsensusEvaluator {
             status: .pass,
             value: L10n.text("flags.clean"),
             detail: cleanDetail,
-            latencyMs: nil
+            securityFlags: .clear
         )
     }
 

@@ -17,6 +17,11 @@ public enum DependencyCheckEvaluator {
         let coreResults = results.filter { !$0.target.isPayment }
         let stripeResults = results.filter { $0.target.isPayment }
 
+        // Counts alone cannot establish that every configured core service was checked.
+        let expected = ProbeConstants.claudeDependencyTargets
+        let complete = results.count == expected.count && expected.allSatisfy { target in
+            results.contains { $0.target == target }
+        }
         let coreHealthy = coreResults.filter(\.isHealthy)
         let coreFailed = coreResults.filter { !$0.isHealthy }
         let stripeHealthy = stripeResults.filter(\.isHealthy)
@@ -48,12 +53,15 @@ public enum DependencyCheckEvaluator {
 
         let layeredDetail = L10n.text("probe.pair", coreDetail, stripeDetail)
 
+        let paymentOnly = complete && coreFailed.isEmpty && !stripeFailed.isEmpty
         let status: CheckStatus
-        if coreFailed.isEmpty && stripeFailed.isEmpty {
+        if !complete {
+            status = healthy.isEmpty && !results.isEmpty ? .fail : .warn
+        } else if coreFailed.isEmpty && stripeFailed.isEmpty {
             status = .pass
         } else if healthy.isEmpty {
             status = .fail
-        } else if coreFailed.isEmpty && ignoreStripeDependencyWarning {
+        } else if paymentOnly && ignoreStripeDependencyWarning {
             status = .info
         } else {
             status = .warn
@@ -70,7 +78,8 @@ public enum DependencyCheckEvaluator {
             status: status,
             value: status == .info ? L10n.text("dependency.ignored", counts) : counts,
             detail: status == .info ? L10n.text("dependency.chat", layeredDetail) : layeredDetail,
-            latencyMs: avgLatency
+            latencyMs: avgLatency,
+            evidence: paymentOnly ? .paymentOnly : (status == .pass ? nil : .coreIncomplete)
         )
     }
 }

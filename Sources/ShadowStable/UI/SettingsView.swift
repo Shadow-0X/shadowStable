@@ -145,13 +145,6 @@ struct SettingsView: View {
                     SettingsIssue(message: L10n.text("login.conflict"), tint: .ssWarning)
                         .padding(.bottom, 12)
                 }
-                Divider()
-                SettingsSwitch(
-                    title: L10n.text("ui.settings.stripe"),
-                    detail: L10n.text("runtime.stripeHint"),
-                    value: viewModel.settings.ignoreStripeDependencyWarning,
-                    set: viewModel.setIgnoreStripeDependencyWarning
-                )
             }
         }
     }
