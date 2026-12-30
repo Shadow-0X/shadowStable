@@ -301,7 +301,9 @@ struct ProbeReliabilityTests {
 
     @Test("Failed saves preserve memory and roll back the recent report on disk")
     func failedWrites() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let dir = scratch.url
         let store = HistoryStore(baseDirectory: dir)
         let first = try await store.recordReport(report(ip: "203.0.113.1"))
         let prior = try Data(contentsOf: store.latestReportFileURL)
@@ -326,7 +328,9 @@ struct ProbeReliabilityTests {
 
     @Test("History clear removes latest data and previous-IP fallback, retaining settings and private file permissions")
     func clearAndCSV() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let dir = scratch.url
         let store = HistoryStore(baseDirectory: dir)
         try await store.pinBaselineIP("203.0.113.8")
         try await store.recordReport(report(ip: "203.0.113.9"))

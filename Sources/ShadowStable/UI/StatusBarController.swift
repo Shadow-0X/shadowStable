@@ -253,7 +253,15 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
                 }
                 guard item.status == (failures ? .fail : .warn) else { return }
                 count += 1
-                if !isFlag && titles.count < 2 { titles.append(item.alertTitle) }
+                if !isFlag && titles.count < 2 {
+                    let hosts = item.failedCoreHosts
+                    if let host = hosts.first {
+                        let extra = hosts.count > 1 ? " +\(hosts.count - 1)" : ""
+                        titles.append(item.alertTitle + " · " + host + extra)
+                    } else {
+                        titles.append(item.alertTitle)
+                    }
+                }
             }
             mutedCount = summary.mutedCount
             verdict = summary.verdict
@@ -286,7 +294,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     var menuAlerts: MenuAlerts {
-        MenuAlerts(report: viewModel.latestReport, rules: viewModel.settings.checkAlerts)
+        MenuAlerts(report: viewModel.displayReport, rules: viewModel.settings.checkAlerts)
     }
 
     internal func currentButtonVisualState(_ alerts: MenuAlerts? = nil) -> StatusButtonVisualState {
@@ -335,7 +343,13 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         case .caution: L10n.text("ui.pastWarn")
         case .blocked: L10n.text("ui.pastFail")
         }
-        let title = L10n.text("ui.menu.report", UIFormatters.fullTimestamp(report.timestamp), label)
+        let title: String
+        if let last = viewModel.warningNotes.last {
+            let result = verdict == .ready ? L10n.text("ui.menu.noAlerts") : verdict.shortLabel
+            title = L10n.text("review.line", UIFormatters.shortTime(last.at), result)
+        } else {
+            title = L10n.text("ui.menu.report", UIFormatters.fullTimestamp(report.timestamp), label)
+        }
         return alerts.mutedCount == 0 ? title : title + " · " + L10n.text("ui.menu.mutedCount", alerts.mutedCount)
     }
 

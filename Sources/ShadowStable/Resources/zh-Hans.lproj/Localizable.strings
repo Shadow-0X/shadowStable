@@ -672,6 +672,13 @@
 "recovery.strictLock" = "严格模式要求完整检测通过";
 "recovery.proof" = "复核证据不足，请核对基线和两次主站出口";
 "recovery.unresolved" = "仍需核验 · {0}";
+"review.title" = "局部复核";
+"review.line" = "局部复核 {0} · {1}";
+"review.failedHosts" = "未通过的核心域名";
+"review.coreOK" = "核心服务已恢复";
+"review.remaining" = "仍未通过的核心域名：{0}";
+"review.launchHint" = "局部复核不能授权启动，请先完成一次完整检测。";
+"review.coreDetail" = "只复核了上次未通过的核心域名。其他域名和 Stripe 沿用上次完整检测的结果。";
 "recovery.cleared" = "上次复核已恢复 · {0}";
 "recovery.stillLocked" = "已保存复核结果，门禁仍锁定";
 "recovery.released" = "复核完成，门禁已解除";

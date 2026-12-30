@@ -75,6 +75,7 @@ extension AppViewModel {
     }
 
     public func clearAllHistory() async {
+        cancelWarningReview()
         do {
             // Complete queued action records before clearing so they cannot reappear afterwards.
             await guardHistoryTask?.value

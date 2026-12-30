@@ -186,9 +186,11 @@ struct TargetScopeTests {
 
     @MainActor
     private func intercept(_ notification: RunningProcessSnapshot, with backend: ScopeBackend,
-                           targets: [GuardTargetApp]) async -> Bool {
+                           targets: [GuardTargetApp]) async throws -> Bool {
         let probe = UnusedScopeProbe()
-        let store = HistoryStore(baseDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let store = HistoryStore(baseDirectory: scratch.url)
         let monitor = PassiveMonitor(quickProbe: probe, stabilityProbe: probe, historyStore: store,
                                      enableSystemObservers: false)
         let vm = AppViewModel(quickProbe: probe, stabilityProbe: probe, historyStore: store, passiveMonitor: monitor,
@@ -206,7 +208,7 @@ struct TargetScopeTests {
     @Test("Launch gate verifies both nested identities and respects an explicitly disabled inner app",
           arguments: ["inner", "outer", "missingOwner", "disabled", "wrongInner", "wrongOuter"])
     @MainActor
-    func nestedLaunch(_ evidence: String) async {
+    func nestedLaunch(_ evidence: String) async throws {
         let outer = "/Applications/Outer.app"
         let inner = outer + "/Contents/Helpers/Inner.app"
         let executable = inner + "/Contents/MacOS/Inner"
@@ -223,14 +225,14 @@ struct TargetScopeTests {
         let launch = process(31, 1, executable, evidence.hasPrefix("wrong") ? "org.example.other" : reportedID,
                              reportsOuter ? outer : inner)
         let expected = evidence == "inner" || evidence == "outer"
-        #expect(await intercept(launch, with: backend, targets: targets) == expected)
+        #expect(try await intercept(launch, with: backend, targets: targets) == expected)
         #expect(backend.attempts == (expected ? [31, 32] : []))
     }
 
     @Test("A desktop launch includes authorized embedded CLI descendants, leaving standalone instances alone",
           arguments: [true, false])
     @MainActor
-    func embeddedLaunch(_ enabled: Bool) async {
+    func embeddedLaunch(_ enabled: Bool) async throws {
         var targets = GuardTargetApp.defaultTargets
         targets[1].isEnabled = enabled
         let app = "/Applications/Claude.app"
@@ -243,14 +245,14 @@ struct TargetScopeTests {
             process(45, 100, "/Other.app/Contents/MacOS/Other", "org.example.other", "/Other.app"),
             process(46, 45, "/opt/bin/claude")
         ])
-        #expect(await intercept(root, with: backend, targets: targets))
+        #expect(try await intercept(root, with: backend, targets: targets))
         #expect(backend.attempts.sorted() == (enabled ? [40, 41, 43, 100] : [40, 100]))
     }
 
     @Test("A PID replacement before the first sweep cannot authorize the replacement or its children",
           arguments: ["executable", "birth", "path"])
     @MainActor
-    func replacedBeforeSweep(_ change: String) async {
+    func replacedBeforeSweep(_ change: String) async throws {
         let targets = GuardTargetApp.defaultTargets
         let app = "/Applications/Claude.app"
         let id = targets[0].bundleIdentifier
@@ -260,7 +262,7 @@ struct TargetScopeTests {
             executablePath: change == "executable" ? app + "/Contents/Frameworks/Worker" : executable,
             bundleIdentifier: id, appBundlePath: app, startTimeMicros: change == "birth" ? 999 : 1)
         let backend = ScopeBackend([current, process(103, 100, "/opt/bin/child")])
-        #expect(await !intercept(launch, with: backend, targets: targets))
+        #expect(try await !intercept(launch, with: backend, targets: targets))
         #expect(backend.attempts.isEmpty)
     }
 
@@ -298,7 +300,7 @@ struct TargetScopeTests {
     @Test("Anomaly and launch gate preserve exclusions for private app and CLI helpers",
           arguments: [false, true])
     @MainActor
-    func enforcementBoundaries(_ launchGate: Bool) async {
+    func enforcementBoundaries(_ launchGate: Bool) async throws {
         let path = "/Applications/ChatGPT.app"
         let owner = GuardTargetApp(displayName: "Owner", bundleIdentifier: "com.openai.codex", appBundlePath: path)
         let helper = GuardTargetApp(displayName: "Service", bundleIdentifier: "com.openai.sky.CUAService", isEnabled: false)
@@ -328,7 +330,9 @@ struct TargetScopeTests {
         #expect(manager.matchedRunningProcesses(for: targets).map(\.process.pid) == [101, 102, 103])
 
         let probe = UnusedScopeProbe()
-        let store = HistoryStore(baseDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let store = HistoryStore(baseDirectory: scratch.url)
         let monitor = PassiveMonitor(quickProbe: probe, stabilityProbe: probe, historyStore: store,
                                      enableSystemObservers: false)
         let vm = AppViewModel(quickProbe: probe, stabilityProbe: probe, historyStore: store, passiveMonitor: monitor,

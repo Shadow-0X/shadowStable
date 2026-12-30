@@ -262,6 +262,9 @@ extension AppViewModel {
             verifiedRevision = nil
         }
         let monitoringChanged = previous.passiveMonitoringEnabled != sanitized.passiveMonitoringEnabled
+        if guardChanged || monitoringChanged || previous.ignoreStripeDependencyWarning != sanitized.ignoreStripeDependencyWarning {
+            cancelWarningReview()
+        }
         let wasChecking = passiveMonitor.revision.isChecking
         if guardChanged || monitoringChanged {
             // Revoke removed targets immediately. A retained target still needs a

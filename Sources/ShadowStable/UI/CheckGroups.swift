@@ -280,6 +280,12 @@ private struct CheckGroupList: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                 if expanded && !item.displayDetail.isEmpty {
+                    if item.id == WarningCheck.core.rawValue,
+                       viewModel.warningNotes.contains(where: { $0.check == .core }) {
+                        Text(L10n.text("review.coreDetail"))
+                            .foregroundStyle(Color.ssSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(item.displayDetail)
                         .foregroundStyle(Color.ssSecondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -235,41 +235,50 @@ private func run(_ program: String, _ args: [String]) throws -> Data {
     return data
 }
 
-private func populate(_ image: URL, from app: URL) throws {
-    let attachment = try run("/usr/bin/hdiutil", [
-        "attach", "-nobrowse", "-noautoopen", "-owners", "off", "-plist", image.path
-    ])
-    let result = try PropertyListSerialization.propertyList(from: attachment, format: nil) as? [String: Any]
-    guard let entities = result?["system-entities"] as? [[String: Any]],
-          let volume = entities.first(where: { $0["mount-point"] != nil }),
-          let device = volume["dev-entry"] as? String, device.hasPrefix("/dev/disk"),
-          let path = volume["mount-point"] as? String, path.hasPrefix("/Volumes/") else {
-        throw BuildError("Cannot locate the mounted installer")
-    }
-    let root = URL(fileURLWithPath: path, isDirectory: true)
-    let bundle = root.appendingPathComponent(app.lastPathComponent)
-    let folder = root.appendingPathComponent(".background", isDirectory: true)
-    let background = folder.appendingPathComponent("layout.tiff")
+private func prepareImage(_ image: URL, from app: URL, in scratch: URL) throws {
     let fm = FileManager.default
-    do {
-        guard root.lastPathComponent == volumeName else {
-            throw BuildError("A volume called \(volumeName) is already mounted. Eject it before building.")
-        }
-        try run("/usr/bin/ditto", ["--noextattr", "--noacl", "--norsrc", app.path, bundle.path])
-        try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path])
-        try fm.createSymbolicLink(atPath: root.appendingPathComponent("Applications").path, withDestinationPath: "/Applications")
-        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
-        try artwork().write(to: background, options: .withoutOverwriting)
-        let layout = try finderLayout(background: backgroundAlias(volume: root, image: background))
-        try layout.write(to: root.appendingPathComponent(".DS_Store"), options: .withoutOverwriting)
-        let icon = try Data(contentsOf: bundle.appendingPathComponent("Contents/Resources/AppIcon.icns"))
-        try icon.write(to: root.appendingPathComponent(".VolumeIcon.icns"), options: .withoutOverwriting)
-        try run("/usr/bin/SetFile", ["-a", "C", path])
-    } catch {
-        try run("/usr/bin/hdiutil", ["detach", device])
-        throw error
+    let source = scratch.appendingPathComponent("contents", isDirectory: true)
+    let copy = source.appendingPathComponent(app.lastPathComponent)
+    let folder = source.appendingPathComponent(".background", isDirectory: true)
+    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    try run("/usr/bin/ditto", ["--noextattr", "--noacl", "--norsrc", app.path, copy.path])
+    try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", copy.path])
+    try fm.createSymbolicLink(atPath: source.appendingPathComponent("Applications").path, withDestinationPath: "/Applications")
+    try artwork().write(to: folder.appendingPathComponent("layout.tiff"), options: .withoutOverwriting)
+    try fm.copyItem(at: copy.appendingPathComponent("Contents/Resources/AppIcon.icns"),
+                    to: source.appendingPathComponent(".VolumeIcon.icns"))
+    try run("/usr/bin/SetFile", ["-a", "C", source.path])
+
+    // A filesystem populated in place can embed the builder's provenance on every file.
+    // Master only the distribution tree. Reserve the Finder layout's fixed space because
+    // the final background alias needs the finished volume's catalog IDs and creation date.
+    try finderLayout(background: Data()).write(to: source.appendingPathComponent(".DS_Store"), options: .withoutOverwriting)
+    try run("/usr/bin/hdiutil", ["makehybrid", "-hfs", "-hfs-volume-name", volumeName, "-o", image.path, source.path])
+}
+
+private func finishImage(at root: URL) throws {
+    let bundle = root.appendingPathComponent("shadowStable.app")
+    let background = root.appendingPathComponent(".background/layout.tiff")
+    let store = root.appendingPathComponent(".DS_Store")
+    // makehybrid adds default Finder icon coordinates to bundle members. The app
+    // must pass strict verification without any such attributes or a new signature.
+    let finderInfo = "com.apple.FinderInfo"
+    let attrs = try run("/usr/bin/xattr", ["-rs", bundle.path])
+    if String(decoding: attrs, as: UTF8.self).contains(finderInfo) {
+        try run("/usr/bin/xattr", ["-rds", finderInfo, bundle.path])
     }
-    try run("/usr/bin/hdiutil", ["detach", device])
+    try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path])
+    let layout = try finderLayout(background: backgroundAlias(volume: root, image: background))
+    let output = try FileHandle(forWritingTo: store)
+    defer { try? output.close() }
+    guard try output.seekToEnd() == UInt64(layout.count) else { throw BuildError("Unexpected Finder layout size") }
+    try output.seek(toOffset: 0)
+    try output.write(contentsOf: layout)
+    try output.synchronize()
+    let attributes = try run("/usr/bin/xattr", ["-rs", root.path])
+    guard !String(decoding: attributes, as: UTF8.self).contains("com.apple.provenance") else {
+        throw BuildError("Local provenance found in the installer")
+    }
 }
 
 private func build() throws {
@@ -285,13 +294,33 @@ private func build() throws {
     let target = app.deletingLastPathComponent().appendingPathComponent("shadowStable-\(version)-macos-arm64.dmg")
     guard !fm.fileExists(atPath: target.path) else { throw BuildError("Refusing to overwrite \(target.path)") }
     try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
-    let scratch = fm.temporaryDirectory.appendingPathComponent("shadowStable-\(UUID().uuidString).dmg")
-    try run("/usr/bin/hdiutil", ["create", "-size", "32m", "-layout", "NONE", "-fs", "HFS+",
-                                 "-volname", volumeName, "-nospotlight", scratch.path])
-    try populate(scratch, from: app)
-    try run("/usr/bin/hdiutil", ["convert", scratch.path, "-format", "UDZO", "-o", target.path])
+    let scratch = fm.temporaryDirectory.appendingPathComponent("shadowStable-\(UUID().uuidString)", isDirectory: true)
+    try fm.createDirectory(at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    let image = scratch.appendingPathComponent("installer.dmg")
+    let root = scratch.appendingPathComponent(volumeName, isDirectory: true)
+    var mounted = false
+    defer {
+        if !mounted {
+            do { try fm.removeItem(at: scratch) }
+            catch { fputs("Warning: installer workspace cleanup failed.\n", stderr) }
+        }
+    }
+    try prepareImage(image, from: app, in: scratch)
+    try fm.createDirectory(at: root, withIntermediateDirectories: false)
+    try run("/usr/bin/hdiutil", ["attach", "-readwrite", "-nobrowse", "-noautoopen",
+                                 "-owners", "off", "-mountpoint", root.path, image.path])
+    mounted = true
+    do {
+        try finishImage(at: root)
+    } catch {
+        try run("/usr/bin/hdiutil", ["detach", root.path])
+        mounted = false
+        throw error
+    }
+    try run("/usr/bin/hdiutil", ["detach", root.path])
+    mounted = false
+    try run("/usr/bin/hdiutil", ["convert", image.path, "-format", "UDZO", "-o", target.path])
     try run("/usr/bin/hdiutil", ["verify", target.path])
-    try fm.removeItem(at: scratch)
     // Finder stores the outer file icon separately from the portable volume artwork.
     if let icon = NSImage(contentsOf: app.appendingPathComponent("Contents/Resources/AppIcon.icns")) {
         if !NSWorkspace.shared.setIcon(icon, forFile: target.path, options: []) {

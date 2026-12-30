@@ -93,12 +93,20 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
     }
 
     public struct DependencyProbeOutcome: Sendable, Equatable {
+        struct Reading: Codable, Hashable, Sendable {
+            let isHealthy: Bool
+            let statusCode: Int?
+            let latencyMs: Int?
+            let errorDescription: String?
+        }
+
         public let index: Int
         public let target: ProbeConstants.DependencyTarget
-        public let isHealthy: Bool
-        public let statusCode: Int?
-        public let latencyMs: Int?
-        public let errorDescription: String?
+        let reading: Reading
+        public var isHealthy: Bool { reading.isHealthy }
+        public var statusCode: Int? { reading.statusCode }
+        public var latencyMs: Int? { reading.latencyMs }
+        public var errorDescription: String? { reading.errorDescription }
 
         public init(
             index: Int,
@@ -110,10 +118,14 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
         ) {
             self.index = index
             self.target = target
-            self.isHealthy = isHealthy
-            self.statusCode = statusCode
-            self.latencyMs = latencyMs
-            self.errorDescription = errorDescription
+            reading = Reading(isHealthy: isHealthy, statusCode: statusCode,
+                              latencyMs: latencyMs, errorDescription: errorDescription)
+        }
+
+        init(index: Int, target: ProbeConstants.DependencyTarget, reading: Reading) {
+            self.index = index
+            self.target = target
+            self.reading = reading
         }
     }
 
@@ -353,7 +365,7 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
         // =========================================================================
 
         async let tracesTask = fetchAllClaudeTraces(session: session)
-        async let dependenciesTask = checkAllDependencies(
+        async let dependenciesTask = checkDependencies(
             session: noRedirectSession,
             paymentTimeout: stripeTimeout
         )
@@ -873,12 +885,14 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
         }
     }
 
-    private func checkAllDependencies(
+    private func checkDependencies(
         session: URLSession,
-        paymentTimeout: TimeInterval
+        paymentTimeout: TimeInterval = 7.5,
+        onlyCoreHosts: Set<String>? = nil
     ) async -> [DependencyProbeOutcome] {
         await withTaskGroup(of: DependencyProbeOutcome.self) { group in
             for (index, target) in ProbeConstants.claudeDependencyTargets.enumerated() {
+                if let onlyCoreHosts, target.isPayment || !onlyCoreHosts.contains(target.host) { continue }
                 let effectiveTimeout = target.isPayment ? paymentTimeout : 7.5
                 group.addTask {
                     guard !Task.isCancelled, let url = URL(string: target.urlString) else {
@@ -983,7 +997,17 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
         return CNDirectResult(ip: nil, source: nil, latencyMs: nil)
     }
 
-    /// Stage-2 risk lookup with on-demand concurrent cross-verification and 30-minute per-IP caching.
+    /// Query only the primary source. Full checks add secondary sources and their caches separately.
+    private func fetchPrimaryRisk(for ip: String, session: URLSession) async -> IPRiskInfo? {
+        guard !Task.isCancelled, IPAddressValidator.isValidIPv4(ip),
+              let url = URL(string: "https://ip.net.coffee/api/iprisk/\(ip)") else { return nil }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 8.0)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await session.probeData(for: req, limit: .json),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+        return ProbeParsers.parseNetCoffeeRisk(data, expectedIP: ip)
+    }
+
     private func fetchRiskAndGeoFallback(for ip: String, session: URLSession) async -> RiskFetchResult {
         guard !Task.isCancelled else {
             return RiskFetchResult(consensus: RiskConsensusResult(), geoFallback: nil, latencyMs: nil)
@@ -992,19 +1016,8 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
         let overallStart = CFAbsoluteTimeGetCurrent()
 
         // 1. Primary: ip.net.coffee/api/iprisk/{ip}
-        var primary: IPRiskInfo?
-        var primaryLatencyMs: Int?
-        if let url = URL(string: "https://ip.net.coffee/api/iprisk/\(encodedIP)") {
-            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 8.0)
-            req.setValue("application/json", forHTTPHeaderField: "Accept")
-            let start = CFAbsoluteTimeGetCurrent()
-            if let (data, resp) = try? await session.probeData(for: req, limit: .json),
-               let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-               let parsed = ProbeParsers.parseNetCoffeeRisk(data, expectedIP: ip) {
-                primary = parsed
-                primaryLatencyMs = max(1, Int(((CFAbsoluteTimeGetCurrent() - start) * 1000).rounded()))
-            }
-        }
+        let primary = await fetchPrimaryRisk(for: ip, session: session)
+        let primaryLatencyMs = primary == nil ? nil : max(1, Int(((CFAbsoluteTimeGetCurrent() - overallStart) * 1000).rounded()))
 
         // Fast path: primary succeeded and is completely clean (zero cross-check signals)
         if !RiskConsensusEvaluator.needsCrossVerification(primary) {
@@ -1362,6 +1375,35 @@ public final class StabilityProbeService: QuickIPProbing, StabilityProbing, Send
             }
         }
         return L10n.text("error.request", nsError.code)
+    }
+}
+
+extension StabilityProbeService: WarningRechecking {
+    func recheckWarning(_ item: CheckItemResult, ipv4: String, ignoreStripe: Bool) async -> CheckItemResult? {
+        guard !Task.isCancelled, IPAddressValidator.isValidIPv4(ipv4),
+              let kind = WarningCheck(item) else { return nil }
+        let session = makeEphemeralSession(timeout: 8)
+        defer { session.invalidateAndCancel() }
+        switch kind {
+        case .core:
+            guard var readings = item.dependencyReadings else { return nil }
+            let targets = ProbeConstants.claudeDependencyTargets
+            let failed = Set(item.failedCoreHosts)
+            guard Set(readings.keys) == Set(targets.map(\.host)), !failed.isEmpty else { return nil }
+            // Only compile-time targets are eligible. Never accept URLs from a report or note.
+            let retry = await checkDependencies(session: session, onlyCoreHosts: failed)
+            guard !Task.isCancelled, Set(retry.map(\.target.host)) == failed else { return nil }
+            for result in retry { readings[result.target.host] = result.reading }
+            let combined = targets.enumerated().compactMap { index, target in
+                readings[target.host].map { DependencyProbeOutcome(index: index, target: target, reading: $0) }
+            }
+            return DependencyCheckEvaluator.evaluate(results: combined, ignoreStripeDependencyWarning: ignoreStripe)
+        case .flags:
+            // Only this source can fill the missing flags. A failed request stays incomplete.
+            let primary = await fetchPrimaryRisk(for: ipv4, session: session)
+            guard !Task.isCancelled else { return nil }
+            return RiskConsensusEvaluator.evaluateSecurityFlags(consensus: RiskConsensusResult(primary: primary))
+        }
     }
 }
 

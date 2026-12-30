@@ -36,8 +36,8 @@ PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 APP_NAME="shadowStable"
 EXECUTABLE_NAME="shadowStable"
 BUNDLE_ID="com.shadowstable.app"
-VERSION_SHORT="1.3.17"
-VERSION_BUILD="25"
+VERSION_SHORT="1.3.18"
+VERSION_BUILD="26"
 APPLICATIONS_BUNDLE="/Applications/$APP_NAME.app"
 if $install; then require_unused "$APPLICATIONS_BUNDLE"; fi
 
@@ -50,7 +50,8 @@ APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 require_unused "$APP_BUNDLE"
 if $build_dmg; then require_unused "$DIST_DIR/$APP_NAME-$VERSION_SHORT-macos-arm64.dmg"; fi
 if $run_tests; then
-    scripts/test.sh --scratch-path "$(mktemp -d "${TMPDIR:-/tmp}/shadowStable-tests.XXXXXXXX")"
+    # Reuse the project's SwiftPM cache instead of leaving a new build tree per run.
+    scripts/test.sh
 fi
 
 # A unique sibling keeps failed builds separate and permits an atomic, exclusive rename.

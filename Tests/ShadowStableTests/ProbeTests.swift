@@ -1184,6 +1184,62 @@ struct ProbeTests {
         )
     }
 
+    @Test("Targeted retries use only failed built-in core hosts and the missing flag source")
+    func targetedRetryRequests() async throws {
+        typealias Transport = MockWarningURLProtocol
+        defer { Transport.reset() }
+        let ip = "192.0.2.10"
+        let service = Self.offlineService(ip: ip, complete: false, transport: Transport.self)
+        let failed = ["api.intercom.io", "api.segment.io"]
+        let outcomes = ProbeConstants.claudeDependencyTargets.enumerated().map { i, target in
+            StabilityProbeService.DependencyProbeOutcome(index: i, target: target,
+                isHealthy: !target.isPayment && !failed.contains(target.host))
+        }
+        let item = DependencyCheckEvaluator.evaluate(results: outcomes, ignoreStripeDependencyWarning: true)
+        #expect(item.failedCoreHosts == failed)
+        Transport.setHandler { request, _ in
+            (request.url?.host == "api.segment.io" ? 503 : 200, [:], Data())
+        }
+        let first = try #require(await service.recheckWarning(item, ipv4: ip, ignoreStripe: true))
+        #expect(Transport.requests.count == 2)
+        #expect(Transport.requests.allSatisfy { $0.httpMethod == "HEAD" })
+        #expect(Transport.requests.compactMap(\.url?.host).sorted() == failed)
+        #expect(first.failedCoreHosts == ["api.segment.io"] && first.status == .warn)
+        #expect(first.value.contains("5/6") && first.value.contains("0/2"))
+        Transport.setHandler { _, _ in (200, [:], Data()) }
+        let daily = try #require(await service.recheckWarning(item, ipv4: ip, ignoreStripe: true))
+        let payments = try #require(await service.recheckWarning(item, ipv4: ip, ignoreStripe: false))
+        #expect(daily.status == .info && daily.evidence == .paymentOnly)
+        #expect(payments.status == .warn && payments.evidence == .paymentOnly)
+        #expect(daily.value.contains("6/6") && daily.value.contains("0/2"))
+        #expect(await service.recheckWarning(payments, ipv4: ip, ignoreStripe: false) == nil)
+        var invalid = item
+        invalid.dependencyReadings?["other.invalid"] = item.dependencyReadings?["api.intercom.io"]
+        #expect(await service.recheckWarning(invalid, ipv4: ip, ignoreStripe: true) == nil)
+        #expect(Transport.requests.count == 4)
+
+        let flags = RiskConsensusEvaluator.evaluateSecurityFlags(consensus: RiskConsensusResult())
+        let cases: [(String, SecurityFlagResult, CheckStatus)] = [
+            (#"{"is_vpn":false,"is_proxy":false,"is_tor":false,"is_crawler":false,"is_abuser":false}"#, .clear, .pass),
+            (#"{"is_vpn":true}"#, .matched([.vpn]), .warn),
+            (#"{"is_tor":true}"#, .matched([.tor]), .fail),
+            (#"{"trust_score":100}"#, .incomplete, .warn),
+            (#"{"ip":"203.0.113.9","is_abuser":true}"#, .incomplete, .warn),
+            ("timeout", .incomplete, .warn)
+        ]
+        for (json, result, status) in cases {
+            Transport.setHandler { _, _ in
+                if json == "timeout" { throw URLError(.timedOut) }
+                return (200, [:], Data(json.utf8))
+            }
+            let review = try #require(await service.recheckWarning(flags, ipv4: ip, ignoreStripe: false))
+            #expect(review.securityFlags == result && review.status == status)
+            #expect(Transport.requests.map(\.url?.absoluteString) == ["https://ip.net.coffee/api/iprisk/\(ip)"])
+        }
+        #expect(await service.recheckWarning(flags, ipv4: "host.invalid/other", ignoreStripe: false) == nil)
+        #expect(Transport.requests.count == 1)
+    }
+
     @Test("Full reports distinguish restricted exit, split and service traces from an IPv4 outage")
     func regionAndDisconnectEvidence() async throws {
         defer { MockEvidenceURLProtocol.reset() }
@@ -1878,8 +1934,12 @@ private final class MockInterruptedTraceURLProtocol: MockHTTPStatusURLProtocol, 
     }
 }
 
+private final class MockWarningURLProtocol: MockProbeURLProtocol, @unchecked Sendable {
+    override class var phase: Phase { .warningReview }
+}
+
 private class MockProbeURLProtocol: URLProtocol, @unchecked Sendable {
-    enum Phase { case quick, full, recovery, evidence, retest, httpStatus, conflict, partial, ambiguousGeo, ecs, geo }
+    enum Phase { case quick, full, recovery, evidence, retest, httpStatus, conflict, partial, ambiguousGeo, ecs, geo, warningReview }
     class var phase: Phase { .full }
     typealias Handler = @Sendable (URLRequest, Int) throws -> (Int, [String: String], Data)
 

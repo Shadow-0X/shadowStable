@@ -260,7 +260,15 @@ let tempDir = workDir.appendingPathComponent("AppIcon.iconset", isDirectory: tru
 let generated = workDir.appendingPathComponent("AppIcon.icns")
 
 do {
-    try fileManager.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: workDir, withIntermediateDirectories: false,
+                                    attributes: [.posixPermissions: 0o700])
+    defer {
+        do { try fileManager.removeItem(at: workDir) }
+        catch {
+            FileHandle.standardError.write(Data("Warning: icon workspace cleanup failed: \(error.localizedDescription)\n".utf8))
+        }
+    }
+    try fileManager.createDirectory(at: tempDir, withIntermediateDirectories: false)
 
     let specs: [(name: String, pixels: Int)] = [
         ("icon_16x16.png", 16),

@@ -295,6 +295,20 @@ public actor HistoryStore {
         return history
     }
 
+    // Save separately from the editable note and never make a partial result the latest full report.
+    func recordReview(_ review: WarningReviewNote, for reportID: UUID) throws -> [IPHistoryEntry]? {
+        ensureLoaded()
+        guard !Task.isCancelled, latestReport?.id == reportID,
+              let index = history.firstIndex(where: { $0.id == reportID }) else { return nil }
+        var next = history
+        var reviews = next[index].warningReviews ?? []
+        guard !reviews.contains(where: { $0.check == review.check }) else { return nil }
+        reviews.append(review)
+        next[index].warningReviews = reviews
+        try saveHistory(next)
+        return history
+    }
+
     /// Updates or clears the user note attached to an existing history entry.
     @discardableResult
     public func updateNote(for entryID: UUID, note: String?) throws -> IPHistoryEntry? {
@@ -438,7 +452,9 @@ public actor HistoryStore {
             L10n.text("csv.baseline"),
             L10n.text("csv.matched"),
             L10n.text("csv.changed"),
-            L10n.text("history.note")
+            L10n.text("history.note"),
+            L10n.text("review.failedHosts"),
+            L10n.text("review.title")
         ]
 
         var lines: [String] = []
@@ -470,7 +486,9 @@ public actor HistoryStore {
                 entry.baselineIP ?? "",
                 matchesBaselineText,
                 entry.ipChangedFromPrevious ? L10n.text("csv.yes") : L10n.text("csv.no"),
-                entry.note ?? ""
+                entry.note ?? "",
+                entry.failedCoreHosts?.joined(separator: ", ") ?? "",
+                entry.warningReviews?.map { formatter.string(from: $0.at) + " · " + $0.summary }.joined(separator: " | ") ?? ""
             ]
             lines.append(columns.map(Self.csvEscape).joined(separator: ","))
         }

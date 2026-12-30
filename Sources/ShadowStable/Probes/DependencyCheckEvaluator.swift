@@ -71,7 +71,7 @@ public enum DependencyCheckEvaluator {
         // A single failed payment host must not be reported as a complete Stripe outage.
         let counts = L10n.text("dependency.counts", coreHealthy.count, coreResults.count,
                                stripeHealthy.count, stripeResults.count)
-        return CheckItemResult(
+        var item = CheckItemResult(
             id: "claude.dependencies",
             category: .claudeReachability,
             title: L10n.text("probe.claude.dependencies.title"),
@@ -81,5 +81,9 @@ public enum DependencyCheckEvaluator {
             latencyMs: avgLatency,
             evidence: paymentOnly ? .paymentOnly : (status == .pass ? nil : .coreIncomplete)
         )
+        if complete && !coreFailed.isEmpty {
+            item.dependencyReadings = Dictionary(uniqueKeysWithValues: results.map { ($0.target.host, $0.reading) })
+        }
+        return item
     }
 }

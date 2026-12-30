@@ -94,7 +94,7 @@ final class FakeProcesses: ProcessControlBackend {
     }
 }
 
-private actor ProbeGate {
+actor ProbeGate {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var opened = false
     var count: Int { waiters.count }
@@ -320,11 +320,26 @@ private actor EventRecorder {
 
 // MARK: - Helpers
 
-func withTempDirectory(isolation: isolated (any Actor)? = #isolation, _ body: (URL) async throws -> Void) async throws {
-    let dir = FileManager.default.temporaryDirectory
+/// Only the directory exclusively created by this test can be removed.
+struct TestDirectory {
+    let url = FileManager.default.temporaryDirectory
         .appendingPathComponent("ShadowStableTests-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    defer { unlink(dir.appendingPathComponent("history.json").path) }
+
+    init() throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+    }
+
+    func finish() {
+        do { try FileManager.default.removeItem(at: url) }
+        catch { Issue.record(error) }
+    }
+}
+
+func withTempDirectory(isolation: isolated (any Actor)? = #isolation, _ body: (URL) async throws -> Void) async throws {
+    let scratch = try TestDirectory()
+    defer { scratch.finish() }
+    let dir = scratch.url
     try await body(dir)
 }
 
@@ -1872,10 +1887,9 @@ struct CoreTests {
     @Test("Launch Gate intercepts relaunch while tripped, auto-recovers when egress returns to baseline, and respects timed pause")
     @MainActor
     func launchGateInterceptsAndRecovers() async throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ShadowStableTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { unlink(dir.appendingPathComponent("history.json").path) }
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let dir = scratch.url
 
         let store = HistoryStore(baseDirectory: dir)
         _ = try await store.saveSettings(AppSettings(
@@ -2059,10 +2073,9 @@ struct CoreTests {
     @Test("StatusBarController keeps button.toolTip permanently nil, deduplicates icon updates, and decouples menu passive refresh", .enabled(if: ProcessInfo.processInfo.environment["SHADOWSTABLE_TEST_SYSTEM"] == "1"))
     @MainActor
     func statusBarTooltipNeverAttachedAndIconDeduplicated() async throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ShadowStableTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { unlink(dir.appendingPathComponent("history.json").path) }
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let dir = scratch.url
 
         let store = HistoryStore(baseDirectory: dir)
         _ = try await store.saveSettings(AppSettings(
@@ -2347,10 +2360,9 @@ struct CoreTests {
     @Test("AppViewModel serializes rapid settings toggles in order and builds masked diagnostic summary")
     @MainActor
     func appViewModelSerializedSettingsAndSanitizedDiagnostics() async throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ShadowStableTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { unlink(dir.appendingPathComponent("history.json").path) }
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let dir = scratch.url
 
         let store = HistoryStore(baseDirectory: dir)
         let quick = MockQuickIPProbe(results: [])
@@ -4812,6 +4824,8 @@ extension CoreTests {
             resume.signal()
             await launch.value
             await vm.monitorUpdateTask?.value
+            // A policy change can start a separate check that is still persisting its report.
+            await monitor.waitForRequestedCheck()
             let intercepted = state == "scan" || state == "signal"
             #expect(backend.attempts == (intercepted ? [5604] : []))
             #expect(backend.processes.contains(app))

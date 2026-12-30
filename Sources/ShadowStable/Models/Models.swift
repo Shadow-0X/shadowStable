@@ -213,6 +213,15 @@ public struct CheckItemResult: Codable, Sendable, Identifiable, Equatable, Hasha
     public let failureReason: FailureReason?
     public let evidence: Evidence?
     public let securityFlags: SecurityFlagResult?
+    // Only a complete probe with failed core hosts needs a per-host retry snapshot.
+    var dependencyReadings: [String: StabilityProbeService.DependencyProbeOutcome.Reading]?
+
+    var failedCoreHosts: [String] {
+        guard id == "claude.dependencies", let dependencyReadings else { return [] }
+        return ProbeConstants.claudeDependencyTargets.compactMap { target in
+            !target.isPayment && dependencyReadings[target.host]?.isHealthy == false ? target.host : nil
+        }
+    }
 
     var displayTitle: String {
         switch id {
@@ -632,6 +641,8 @@ public struct IPHistoryEntry: Codable, Sendable, Identifiable, Equatable, Hashab
     var guardActionID: UUID?
     // Only recorded when all warnings were muted at check time. Older rows keep their raw verdict.
     var ignoredWarningCount: Int?
+    private(set) var failedCoreHosts: [String]?
+    var warningReviews: [WarningReviewNote]?
 
     public init(
         id: UUID = UUID(),
@@ -686,6 +697,8 @@ public struct IPHistoryEntry: Codable, Sendable, Identifiable, Equatable, Hashab
             note: note
         )
         securityFlags = report.checks.first { $0.id == "rep.security_flags" }?.securityFlags
+        if let hosts = report.checks.first(where: { $0.id == "claude.dependencies" })?.failedCoreHosts,
+           !hosts.isEmpty { failedCoreHosts = hosts }
     }
 
     /// Single source of truth for case-insensitive history search across `HistoryStore` and UI.
@@ -701,6 +714,8 @@ public struct IPHistoryEntry: Codable, Sendable, Identifiable, Equatable, Hashab
             colo ?? "",
             riskLabel ?? "",
             flagSummary ?? "",
+            failedCoreHosts?.joined(separator: " ") ?? "",
+            warningReviews?.map(\.summary).joined(separator: " ") ?? "",
             previewNote ?? "",
             trigger.displayName,
             verdict.displayName

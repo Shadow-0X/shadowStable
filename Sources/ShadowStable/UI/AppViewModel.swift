@@ -76,7 +76,22 @@ public final class AppViewModel {
     @ObservationIgnored internal var expiryTask: Task<Void, Never>?
     @ObservationIgnored private(set) var expiredThrough: Date?
     public internal(set) var latestReport: StabilityReport? {
-        didSet { scheduleEvidenceExpiry() }
+        didSet {
+            if oldValue?.id != latestReport?.id {
+                cancelWarningReview()
+                reviewedReport = nil
+                warningNotes = []
+            }
+            scheduleEvidenceExpiry()
+        }
+    }
+    // Partial results are presentation state, never evidence for a launch or a recovery.
+    internal var reviewedReport: StabilityReport?
+    internal var warningNotes: [WarningReviewNote] = []
+    internal var displayReport: StabilityReport? { reviewedReport ?? latestReport }
+    @ObservationIgnored var warningReviewTask: Task<Void, Never>?
+    @ObservationIgnored var waitForReview: @Sendable (ContinuousClock.Instant) async throws -> Void = {
+        try await Task.sleep(until: $0, tolerance: .milliseconds(100), clock: .continuous)
     }
     public internal(set) var isChecking: Bool = false
     public internal(set) var activeCheckTrigger: RecordTrigger?
@@ -416,6 +431,7 @@ public final class AppViewModel {
     /// Cleanly cancels active tasks and halts PassiveMonitor prior to application termination.
     public func beginShutdown() {
         isShuttingDown = true
+        cancelWarningReview()
         updates.stop()
         expiryTask?.cancel()
         expiryTask = nil
@@ -518,6 +534,8 @@ public final class AppViewModel {
                 return
             }
         }
+        // A window open can reuse a just-finished passive check. Keep its scheduled review.
+        cancelWarningReview()
         let checkSettings = settings
         let context = FullCheckPolicyContext(settings: checkSettings, previousIP: previousRecordedIP,
                                              guardRevision: stamp, tripSequence: trip)

@@ -672,6 +672,13 @@
 "recovery.strictLock" = "嚴格模式要求完整檢測通過";
 "recovery.proof" = "複檢證據不足，請核對基準和兩次主站出口";
 "recovery.unresolved" = "仍需核驗 · {0}";
+"review.title" = "局部複查";
+"review.line" = "局部複查 {0} · {1}";
+"review.failedHosts" = "未通過的核心網域";
+"review.coreOK" = "核心服務已恢復";
+"review.remaining" = "仍未通過的核心網域：{0}";
+"review.launchHint" = "局部複查無法授權啟動，請先完成一次完整檢測。";
+"review.coreDetail" = "只複查上次未通過的核心網域。其他網域和 Stripe 沿用上次完整檢測的結果。";
 "recovery.cleared" = "上次複檢已恢復 · {0}";
 "recovery.stillLocked" = "已儲存複檢結果，門禁仍鎖定";
 "recovery.released" = "複檢完成，門禁已解除";

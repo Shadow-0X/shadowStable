@@ -672,6 +672,13 @@
 "recovery.strictLock" = "Strict mode requires a passing full check";
 "recovery.proof" = "Check the baseline and both main-site exit readings";
 "recovery.unresolved" = "Still unresolved · {0}";
+"review.title" = "Targeted recheck";
+"review.line" = "Rechecked at {0} · {1}";
+"review.failedHosts" = "Failed core hosts";
+"review.coreOK" = "Core services recovered";
+"review.remaining" = "Core hosts still failing: {0}";
+"review.launchHint" = "Run a full check to enable launch shortcuts after a targeted recheck.";
+"review.coreDetail" = "Only the previously failed core hosts were checked again. Other hosts and Stripe retain their last full check results.";
 "recovery.cleared" = "Cleared at last check · {0}";
 "recovery.stillLocked" = "Recheck saved. The gate is still locked.";
 "recovery.released" = "Recheck complete. Gate unlocked.";

@@ -12,8 +12,7 @@ struct HistoryInteractionTests {
         }
     }
 
-    private func fixture() async throws -> AppViewModel {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private func fixture(in directory: URL) async throws -> AppViewModel {
         let store = HistoryStore(baseDirectory: directory, maxEntries: 1)
         let settings = AppSettings(baselineIP: "192.0.2.1", passiveMonitoringEnabled: false,
                                    notifyOnIPChange: false, guardTargetApps: [])
@@ -40,7 +39,9 @@ struct HistoryInteractionTests {
 
     @Test("Deleting the final row leaves the full report available for an explicit clear")
     func clearReportWithoutRows() async throws {
-        let model = try await fixture()
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let model = try await fixture(in: scratch.url)
         let entry = try #require(model.historyEntries.first)
         try await model.historyStore.deleteEntry(id: entry.id)
         model.historyEntries = await model.historyStore.getHistory()
@@ -58,7 +59,9 @@ struct HistoryInteractionTests {
 
     @Test("Current baseline changes never rewrite a recorded comparison")
     func preserveComparison() async throws {
-        let model = try await fixture()
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let model = try await fixture(in: scratch.url)
         let original = try #require(model.latestReport)
         #expect(model.liveMatchesBaseline == false)
         #expect(model.addAdditionalBaselineIP("192.0.2.2"))
@@ -79,7 +82,9 @@ struct HistoryInteractionTests {
 
     @Test("Saving a note closes its editor only after persistence succeeds")
     func saveNote() async throws {
-        let model = try await fixture()
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let model = try await fixture(in: scratch.url)
         let entry = try #require(model.historyEntries.first)
         model.editingHistoryEntry = entry
         model.historyNoteDraft = "  updated  "
@@ -96,7 +101,9 @@ struct HistoryInteractionTests {
 
     @Test("Editing around service labels preserves the original text on disk and in CSV and JSON")
     func editSavedServiceNames() async throws {
-        let model = try await fixture()
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let model = try await fixture(in: scratch.url)
         let row = try #require(model.historyEntries.first)
         let host = ProbeConstants.claudeAPIHost.uppercased()
         let raw = "📝 \(host) · 9 ms · \(ProbeConstants.claudeConsoleHost) · Claude API"
@@ -117,7 +124,7 @@ struct HistoryInteractionTests {
         #expect(saved.note == expected)
         #expect(saved.displayNote?.contains(host) == false)
         let csv = await store.exportCSV(entries: [saved])
-        #expect(String(decoding: csv, as: UTF8.self).hasSuffix("," + expected + "\r\n"))
+        #expect(String(decoding: csv, as: UTF8.self).hasSuffix("," + expected + ",,\r\n"))
         let json = try await store.exportJSON()
         let rows = try #require(JSONSerialization.jsonObject(with: json) as? [[String: Any]])
         #expect(rows.first?["note"] as? String == expected)
@@ -171,7 +178,9 @@ struct HistoryInteractionTests {
     @Test("Check alerts can be created without reports, retried after a failed write and reset",
           arguments: [false, true])
     func alertSaveRetry(overlap: Bool) async throws {
-        let model = try await fixture()
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let model = try await fixture(in: scratch.url)
         let store = model.historyStore
         let rule = CheckAlertRule(warn: .mute, fail: .pin, overMS: 500)
         let key = "dns.udp_stun_leak"
@@ -213,7 +222,9 @@ struct HistoryInteractionTests {
 
     @Test("A failed settings write keeps revocation effective until retry commits the current choice")
     func retryRevocation() async throws {
-        let model = try await fixture()
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let model = try await fixture(in: scratch.url)
         let store = model.historyStore
         var initial = model.settings
         initial.guardTargetApps = GuardTargetApp.defaultTargets
@@ -243,7 +254,9 @@ struct HistoryInteractionTests {
     @Test("Eviction or a failed write leaves notes editable without a success message",
           arguments: [true, false])
     func preserveDraft(evicted: Bool) async throws {
-        let model = try await fixture()
+        let scratch = try TestDirectory()
+        defer { scratch.finish() }
+        let model = try await fixture(in: scratch.url)
         let store = model.historyStore
         let entry = try #require(model.historyEntries.first)
         model.editingHistoryEntry = entry

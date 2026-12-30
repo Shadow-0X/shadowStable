@@ -42,7 +42,7 @@ struct OverviewView: View {
                         if let record = viewModel.lastGuardAction {
                             section { ActionReceipt(viewModel: viewModel, record: record) }
                         }
-                        if let report = viewModel.latestReport {
+                        if let report = viewModel.displayReport {
                             section {
                                 reportHeader(report) {
                                     withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) {
@@ -50,6 +50,11 @@ struct OverviewView: View {
                                     }
                                 }
                                 reportMetrics(report)
+                                ForEach(viewModel.warningNotes, id: \.check) { review in
+                                    Label(review.displayLine, systemImage: "arrow.clockwise")
+                                        .foregroundStyle(Color.ssSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                                 if viewModel.isPureOfflineWithoutKill {
                                     Label(L10n.text("overview.offline"), systemImage: "wifi.slash")
                                         .foregroundStyle(Color.ssWarning)
@@ -171,7 +176,9 @@ struct OverviewView: View {
                     Text(L10n.text("ui.menu.mutedCount", attention.mutedCount))
                         .font(.caption).foregroundStyle(Color.ssSecondary)
                 } else {
-                    Label(viewModel.lastReportTitle, systemImage: "clock")
+                    Label(viewModel.warningNotes.isEmpty ? viewModel.lastReportTitle :
+                            (attention.verdict == .ready ? L10n.text("ui.menu.noAlerts") : attention.verdict.shortLabel),
+                          systemImage: "clock")
                         .foregroundStyle(attention.verdict == .ready ? Color.ssPrimary : attention.verdict.accentColor)
                 }
             }

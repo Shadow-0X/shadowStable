@@ -366,3 +366,308 @@ struct RecoveryPolicyTests {
         }
     }
 }
+
+private actor ReviewProbe: StabilityProbing, WarningRechecking {
+    let responses: [CheckItemResult]
+    let held: ProbeGate?
+    let initialWarning: CheckItemResult?
+    private(set) var requests: [String] = []
+    private(set) var deadlines: [ContinuousClock.Instant] = []
+    private(set) var fullCalls = 0
+
+    init(_ responses: [CheckItemResult], held: ProbeGate? = nil, initialWarning: CheckItemResult? = nil) {
+        self.responses = responses
+        self.held = held
+        self.initialWarning = initialWarning
+    }
+
+    func note(_ deadline: ContinuousClock.Instant) { deadlines.append(deadline) }
+
+    func recheckWarning(_ item: CheckItemResult, ipv4: String, ignoreStripe: Bool) async -> CheckItemResult? {
+        requests.append(item.id)
+        await held?.wait()
+        return responses.first { $0.id == item.id }
+    }
+
+    func runFullCheck(trigger: RecordTrigger, baselineIP: String?, previousIP: String?) async -> StabilityReport {
+        fullCalls += 1
+        if let initialWarning, fullCalls == 1 {
+            return StabilityReport(trigger: trigger, snapshot: IPSnapshot(ipv4: "192.0.2.10", countryCode: "US"),
+                checks: [initialWarning], overallVerdict: .caution, summary: "fixture", baselineIP: baselineIP,
+                ipChangedFromPrevious: false, matchesBaseline: true, durationMs: 1)
+        }
+        return makeReport(ipv4: "192.0.2.10", trigger: trigger)
+    }
+}
+
+extension RecoveryPolicyTests {
+    private func reviewing(_ dir: URL, probe: ReviewProbe, backend: FakeProcesses = FakeProcesses()) async throws -> AppViewModel {
+        let vm = try await testViewModel(dir: dir, settings: tailored, quick: MockQuickIPProbe(results: []),
+            full: probe, backend: backend, timerIntervalOverrideSeconds: 3600, bootstrap: false)
+        vm.settings = tailored
+        await vm.passiveMonitor.start()
+        await vm.refreshPassiveStatus()
+        vm.waitForReview = { await probe.note($0) }
+        return vm
+    }
+
+    private var incomplete: CheckItemResult {
+        RiskConsensusEvaluator.evaluateSecurityFlags(consensus: RiskConsensusResult())
+    }
+
+    private func flag(_ outcome: SecurityFlagResult, _ status: CheckStatus) -> CheckItemResult {
+        CheckItemResult(id: "rep.security_flags", category: .reputation, title: "Flags", status: status,
+                        value: "fixture", securityFlags: outcome)
+    }
+
+    @Test("Two deadlines recover the menu independently of launch authority and preserve the full report, note and export")
+    func reviewAndHistory() async throws {
+        try await withTempDirectory { dir in
+            let probe = ReviewProbe([dependencies(daily: true), flag(.clear, .pass)])
+            let vm = try await reviewing(dir, probe: probe)
+            let bar = StatusBarController(viewModel: vm, onOpenMainWindow: {}, onQuitApp: {})
+            let report = sample([timeout, dependencies(coreDown: true), incomplete])
+            let first = try await vm.historyStore.recordReport(report, note: "user note")
+            let start = ContinuousClock.now
+            _ = await vm.acceptReport(first.report, priorAction: nil, stamp: vm.passiveMonitor.revision.current)
+            let end = ContinuousClock.now
+            #expect(bar.currentButtonVisualState() == .verdict(.caution))
+            #expect(bar.menuAlerts.summaryLine?.text.contains("api.segment.io") == true)
+            await vm.warningReviewTask?.value
+            let deadlines = await probe.deadlines
+            #expect(deadlines.count == 2)
+            if let a = deadlines.first, let b = deadlines.last {
+                #expect(a >= start + .seconds(15) && a <= end + .seconds(15))
+                #expect(b - a == .seconds(15))
+            }
+            #expect(await probe.requests == [depsID, "rep.security_flags"])
+            #expect(await probe.fullCalls == 0)
+            #expect(vm.warningReviewTask == nil)
+            #expect(bar.currentButtonVisualState() == .verdict(.ready))
+            #expect(vm.latestReport == first.report && vm.displayReport?.timestamp == first.report.timestamp)
+            #expect(vm.warningNotes.count == 2 && !vm.canSafelyLaunchProtectedApps)
+            #expect(vm.safeLaunchHint == L10n.text("review.launchHint"))
+            #expect(vm.lastRecoveryReview.allowsLaunch == false)
+            #expect(vm.historyEntries.count == 1)
+            let store = HistoryStore(baseDirectory: dir)
+            let row = try #require(await store.getHistory().first)
+            #expect(row.note == "user note" && row.verdict == .caution && row.securityFlags == .incomplete)
+            #expect(row.matches(searchQuery: "api.segment.io") && row.failedCoreHosts == ["api.segment.io"])
+            #expect(row.warningReviews?.map(\.check) == [.core, .flags])
+            #expect(row.warningReviews?.last?.flags == .clear)
+            #expect(await store.getLatestReport()?.checks == report.checks)
+            let csv = await store.exportCSVString()
+            #expect(csv.contains(",user note,api.segment.io,"))
+            #expect(csv.contains(L10n.text("review.coreOK")) && csv.contains(SecurityFlagResult.clear.summary))
+            let exported = try await store.exportJSON()
+            let rows = try #require(JSONSerialization.jsonObject(with: exported) as? [[String: Any]])
+            let reviews = try #require(rows.first?["warningReviews"] as? [[String: Any]])
+            #expect(rows.first?["failedCoreHosts"] as? [String] == ["api.segment.io"])
+            #expect(reviews.compactMap { $0["check"] as? String } == [depsID, "rep.security_flags"])
+            #expect(await store.guardReceipts().isEmpty)
+            await vm.shutdown()
+        }
+    }
+
+    @Test("An unresolved item, independent warning or payment requirement stays visible without retries",
+          arguments: ["core", "flags", "other", "payment"])
+    func unresolvedReview(_ scenario: String) async throws {
+        try await withTempDirectory { dir in
+            let probe = ReviewProbe([dependencies(coreDown: scenario == "core", daily: scenario != "payment"),
+                                     scenario == "flags" ? incomplete : flag(.clear, .pass)])
+            let vm = try await reviewing(dir, probe: probe)
+            if scenario == "payment" {
+                vm.settings.ignoreStripeDependencyWarning = false
+                vm.settings.checkAlerts[depsID] = nil
+            }
+            let bar = StatusBarController(viewModel: vm, onOpenMainWindow: {}, onQuitApp: {})
+            var rows = [timeout, incomplete, dependencies(coreDown: true)]
+            if scenario == "other" { rows.append(item("dns.ipv6_leak", .warn)) }
+            let report = sample(rows)
+            _ = try await vm.historyStore.recordReport(report)
+            _ = await vm.acceptReport(report, priorAction: nil, stamp: vm.passiveMonitor.revision.current)
+            await vm.warningReviewTask?.value
+            #expect(await probe.requests.count == 2)
+            #expect(bar.currentButtonVisualState() == .verdict(.caution))
+            #expect(vm.warningReviewTask == nil && !vm.isGuardTripped)
+            #expect(vm.warningNotes.first?.failedCoreHosts == (scenario == "core" ? ["api.segment.io"] : nil))
+            if scenario == "payment" { #expect(bar.menuAlerts.summaryLine?.text.contains("Stripe") == true) }
+            await vm.shutdown()
+        }
+    }
+
+    @Test("A new high risk found by rechecking is enforced immediately under the existing rule only",
+          arguments: [true, false])
+    func reviewedRisk(_ enabled: Bool) async throws {
+        try await withTempDirectory { dir in
+            let backend = FakeProcesses([desktopProcess(501)])
+            let probe = ReviewProbe([flag(.matched([.tor]), .fail)])
+            let vm = try await reviewing(dir, probe: probe, backend: backend)
+            vm.settings.killOnBlockedVerdict = enabled
+            let report = sample([incomplete])
+            _ = try await vm.historyStore.recordReport(report)
+            _ = await vm.acceptReport(report, priorAction: nil, stamp: vm.passiveMonitor.revision.current)
+            await vm.warningReviewTask?.value
+            #expect(vm.displayReport?.overallVerdict == .blocked)
+            #expect(vm.isGuardTripped == enabled)
+            #expect(backend.attempts == (enabled ? [501] : []))
+            #expect(vm.tripReasons.failedChecks == (enabled ? ["rep.security_flags"] : []))
+            #expect(vm.latestReport?.overallVerdict == .caution && !vm.canSafelyLaunchProtectedApps)
+            await vm.shutdown()
+            let entries = await vm.historyStore.getHistory()
+            #expect(entries.first { $0.id == report.id }?.warningReviews?.last?.flags == .matched([.tor]))
+            #expect(await vm.historyStore.guardReceipts().count == (enabled ? 1 : 0))
+        }
+    }
+}
+
+extension RecoveryPolicyTests {
+    @Test("Late replies cannot clear a lock, change a replacement report or act on an obsolete route",
+          arguments: ["route", "pause", "stop", "shutdown", "trip", "newReport", "clear", "mute", "policy"])
+    func retireReview(_ transition: String) async throws {
+        try await withTempDirectory { dir in
+            let gate = ProbeGate()
+            let backend = FakeProcesses([desktopProcess(751)])
+            let result = transition == "trip" ? flag(.clear, .pass) : flag(.matched([.abuser]), .fail)
+            let probe = ReviewProbe([result], held: gate)
+            let vm = try await reviewing(dir, probe: probe, backend: backend)
+            let report = sample([incomplete])
+            _ = try await vm.historyStore.recordReport(report)
+            let stamp = vm.passiveMonitor.revision.current
+            _ = await vm.acceptReport(report, priorAction: nil, stamp: stamp)
+            let task = vm.warningReviewTask
+            #expect(await eventually { await gate.count == 1 })
+            switch transition {
+            case "route": await vm.passiveMonitor.handlePathUpdate(satisfied: false)
+            case "pause": vm.pauseGuard(minutes: 15)
+            case "stop": vm.setPassiveMonitoringEnabled(false)
+            case "shutdown": vm.beginShutdown()
+            case "trip": vm.markGuardTripped(reason: "fixture", baselineOnly: false)
+            case "newReport": _ = await vm.acceptReport(sample([]), priorAction: nil, stamp: stamp)
+            case "clear": await vm.clearAllHistory()
+            case "mute": vm.settings.checkAlerts[WarningCheck.flags.rawValue] = .init(warn: .mute)
+            case "policy": vm.setIgnoreStripeDependencyWarning(false)
+            default: Issue.record("Missing transition")
+            }
+            await gate.open()
+            await task?.value
+            #expect(vm.isGuardTripped == (transition == "trip"))
+            #expect(vm.warningNotes.isEmpty && vm.reviewedReport == nil)
+            #expect(backend.attempts.isEmpty)
+            if transition == "newReport" { #expect(vm.latestReport?.overallVerdict == .ready) }
+            let history = await vm.historyStore.getHistory()
+            #expect(history.allSatisfy { $0.warningReviews == nil })
+            if transition == "clear" { #expect(history.isEmpty) }
+            await vm.shutdown()
+        }
+    }
+
+    @Test("A window reusing a recent passive report keeps its review, and a live exit change bypasses a held review",
+          arguments: [false, true])
+    func passiveReview(_ change: Bool) async throws {
+        try await withTempDirectory { dir in
+            let hold = ProbeGate()
+            let backend = FakeProcesses([desktopProcess(887)])
+            let probe = ReviewProbe([flag(.clear, .pass)], held: hold, initialWarning: incomplete)
+            let quick = MockQuickIPProbe(results: [.init(ipv4: ip, loc: "US", source: "fixture"),
+                                                   .init(ipv4: "192.0.2.11", loc: "US", source: "fixture")])
+            let vm = try await testViewModel(dir: dir, settings: tailored, quick: quick, full: probe, backend: backend,
+                                             timerIntervalOverrideSeconds: 3600, bootstrap: false)
+            let deadline = ProbeGate()
+            vm.waitForReview = { _ in await deadline.wait() }
+            await vm.bootstrap()
+            await vm.passiveMonitor.waitForRequestedCheck()
+            let task = vm.warningReviewTask
+            #expect(task != nil)
+            vm.triggerActiveCheck(.appOpen)
+            await vm.activeCheckTask?.value
+            #expect(await probe.fullCalls == 1)
+            await deadline.open()
+            #expect(await eventually { await hold.count == 1 })
+            if change {
+                await vm.passiveMonitor.handleTimerTick()
+                #expect(backend.attempts == [887])
+                #expect(vm.isGuardTripped)
+            }
+            await hold.open()
+            await task?.value
+            #expect(vm.warningNotes.count == (change ? 0 : 1))
+            #expect(await quick.callCount == (change ? 2 : 1))
+            await vm.shutdown()
+        }
+    }
+
+    @Test("A new full check cannot cancel an authorized risk decision already in progress")
+    func retryDecisionInProgress() async throws {
+        try await withTempDirectory { dir in
+            let backend = FakeProcesses([desktopProcess(888)])
+            let resume = DispatchSemaphore(value: 0)
+            backend.holdNextScan(until: resume)
+            let probe = ReviewProbe([flag(.matched([.tor]), .fail)])
+            let vm = try await reviewing(dir, probe: probe, backend: backend)
+            vm.hasBootstrapped = true
+            let report = sample([incomplete])
+            _ = try await vm.historyStore.recordReport(report)
+            _ = await vm.acceptReport(report, priorAction: nil, stamp: vm.passiveMonitor.revision.current)
+            let task = vm.warningReviewTask
+            #expect(await eventually { backend.enumerations > 0 && vm.pendingRiskDecisions > 0 })
+            vm.triggerActiveCheck(.manualClick)
+            await vm.activeCheckTask?.value
+            resume.signal()
+            await task?.value
+            #expect(backend.attempts == [888] && vm.isGuardTripped)
+            #expect(vm.latestReport?.id != report.id && vm.reviewedReport == nil)
+            await vm.shutdown()
+        }
+    }
+
+    @Test("Payment-only issues, changed egress and muted items never enqueue targeted probes")
+    func noReviewForUnrelatedReports() async throws {
+        try await withTempDirectory { dir in
+            let probe = ReviewProbe([])
+            let vm = try await reviewing(dir, probe: probe)
+            let stamp = vm.passiveMonitor.revision.current
+            let hit = flag(.matched([.vpn]), .warn)
+            for report in [sample([]), sample([timeout]), sample([hit]), sample([dependencies()]),
+                           sample([incomplete], changed: true), sample([incomplete], retest: "192.0.2.11"),
+                           sample([item("claude.dependencies", .warn)])] {
+                _ = await vm.acceptReport(report, priorAction: nil, stamp: stamp)
+                #expect(vm.warningReviewTask == nil)
+            }
+            vm.settings.checkAlerts[WarningCheck.flags.rawValue] = .init(warn: .mute)
+            _ = await vm.acceptReport(sample([incomplete]), priorAction: nil, stamp: stamp)
+            #expect(vm.warningReviewTask == nil)
+            vm.settings.passiveMonitoringEnabled = false
+            _ = await vm.acceptReport(sample([dependencies(coreDown: true)]), priorAction: nil, stamp: stamp)
+            #expect(vm.warningReviewTask == nil)
+            #expect(await probe.requests.isEmpty)
+            await vm.shutdown()
+        }
+    }
+
+    @Test("Test scratch data is removed on return or error while a sibling directory stays intact",
+          arguments: [false, true])
+    func cleansScratch(_ fail: Bool) async throws {
+        struct FixtureError: Error {}
+        try await withTempDirectory { sibling in
+            let marker = sibling.appending(path: "saved")
+            try Data("keep".utf8).write(to: marker)
+            var created: URL?
+            do {
+                try await withTempDirectory { dir in
+                    created = dir
+                    let store = HistoryStore(baseDirectory: dir)
+                    try await store.saveSettings(.default)
+                    try await store.recordReport(sample([incomplete]))
+                    try FileManager.default.createDirectory(at: dir.appending(path: "nested/fixture"),
+                                                            withIntermediateDirectories: true)
+                    try FileManager.default.createSymbolicLink(at: dir.appending(path: "other"), withDestinationURL: sibling)
+                    if fail { throw FixtureError() }
+                }
+            } catch is FixtureError { #expect(fail) }
+            let original = try #require(created)
+            #expect(!FileManager.default.fileExists(atPath: original.path))
+            #expect(try Data(contentsOf: marker) == Data("keep".utf8))
+        }
+    }
+}

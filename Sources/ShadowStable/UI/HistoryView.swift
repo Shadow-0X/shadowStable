@@ -330,15 +330,25 @@ struct HistoryView: View {
                         Text(result).font(.system(size: 12, weight: .medium))
                     }
                     .foregroundStyle(entry.ignoredWarningCount == nil ? verdictColor(entry.verdict) : Color.ssSecondary)
+                    if let hosts = entry.failedCoreHosts, let first = hosts.first {
+                        Text(first + (hosts.count > 1 ? " +\(hosts.count - 1)" : ""))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let detail = flags ?? entry.riskLabel {
                         Text(detail).fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(entry.warningReviews ?? [], id: \.check) { review in
+                        Text(review.displayLine)
+                            .foregroundStyle(review.status == .fail ? Color.ssRisk : Color.ssSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if receipt(for: entry) != nil {
                         Text(L10n.text("ui.receipt.title")).foregroundStyle(Color.ssAccent)
                     }
                 }
                 .column(width * 0.21)
-                .help([result, flags, score].compactMap { $0 }.joined(separator: " · "))
+                .help([result, entry.failedCoreHosts?.joined(separator: ", "), flags, score]
+                    .compactMap { $0 }.joined(separator: " · "))
 
                 HStack(spacing: 5) {
                     Image(systemName: "square.and.pencil")
@@ -490,6 +500,12 @@ struct HistoryView: View {
                     }
                     if let flags = entry.flagSummary {
                         detailRow(L10n.text("probe.rep.security_flags.title"), flags)
+                    }
+                    if let hosts = entry.failedCoreHosts {
+                        detailRow(L10n.text("review.failedHosts"), hosts.joined(separator: ", "))
+                    }
+                    ForEach(entry.warningReviews ?? [], id: \.check) { review in
+                        detailRow(L10n.text("review.title"), UIFormatters.shortTime(review.at) + " · " + review.summary)
                     }
                     if let risk = entry.riskLabel { detailRow(L10n.text("ui.history.riskLabel"), risk) }
                     detailRow(L10n.text("ui.history.ip"), [entry.ipv4 ?? L10n.text("history.unavailable"),

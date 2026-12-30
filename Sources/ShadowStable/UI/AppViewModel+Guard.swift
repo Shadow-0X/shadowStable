@@ -226,8 +226,24 @@ extension AppViewModel {
                   lastRecoveryReview.allowsLaunch, accepts(stamp) {
             clearGuardTripState()
         }
+        if mayRecover && !isGuardTripped { scheduleWarningReview(for: report, stamp: stamp) }
         notifyStatusBar()
         return action
+    }
+
+    // A newly confirmed failure can trip the existing risk rule. No other policy decision
+    // (including release, baseline changes or safe launch) can be made from a partial sample.
+    func enforceReviewedFailure(_ report: StabilityReport, checkID: String, stamp: UInt64,
+                                origin: GuardCheckStart?) async {
+        guard accepts(stamp), settings.guardEnabled, !isGuardTripped,
+              let reason = GuardPolicyEvaluator.triggerReasons(
+                for: report, settings: settings, skipBaselineMismatch: true
+              ).risk else { return }
+        let record = await enforce(reason: reason, trigger: .passiveIPChange, ip: report.snapshot.ipv4,
+                                   stamp: stamp, cause: .risk, origin: origin)
+        guard accepts(stamp) else { return }
+        recordTrip(TripReasons(risk: reason, failedChecks: [checkID]), at: Date())
+        if let record { recordImmediateAction(record, settings: settings, previousIP: report.snapshot.ipv4) }
     }
 
     internal func handlePassiveEvent(_ event: PassiveCheckEvent) async {

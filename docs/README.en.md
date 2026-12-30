@@ -92,7 +92,7 @@ The app and DMG appear in `dist/`. Omit `--dmg` to build just the app.
 
 On a fresh install, monitoring is on and automatic force quit is off. The app does not import data from a separate directory used by an older version. Avoid copying old settings manually. **If existing settings in the same data directory enable automatic force quit, your rules can close selected apps as soon as shadowStable starts.** A missing, empty or unreadable target list in those settings does not authorize force quit for the default apps. Review and select your targets again.
 
-**To upgrade to 1.3.17 (25)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
+**To upgrade to 1.3.18 (26)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
 
 Use `--output-dir DIR` for a fresh output location. Add `--install` to also install at `/Applications/shadowStable.app`. The script refuses to overwrite either copy. Tests run offline by default. The independent flags `--device` and `--live` allow machine-specific checks and external probes respectively. See `./scripts/test.sh --help` for the separate login plist and child termination tests.
 
@@ -109,6 +109,8 @@ Adding a target enables it immediately. If the window or menu bar reports unsave
 shadowStable reports the public IP its checks use. An app with its own proxy or a different routing rule may use a different exit IP.
 
 With background monitoring enabled, a network path change or wake triggers a quick check. Force quitting solely because of an outage or unreachable IP services is a separate option, off by default. shadowStable leaves the network, DNS, proxy and routing settings unchanged.
+
+With monitoring on, a stable exit IP and no pause or lock, shadowStable can recheck two kinds of warnings. It retries only failed core hosts after about 15 seconds and queries the primary risk database after about 30 seconds if flags were incomplete. Each gets at most one retry per full check. History keeps the original result, failed hosts and recheck outcome. A targeted recheck cannot release a lock or authorize a launch shortcut. Confirmed high risks still trigger the configured rules.
 
 <details>
 <summary>Timing, false positives and exit confirmation</summary>

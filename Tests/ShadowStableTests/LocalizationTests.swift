@@ -247,7 +247,8 @@ struct LocalizationTests {
         )
         #expect(csv.hasPrefix("\u{FEFF}\(header),"))
         let flags = expectedTranslation("一致,是", "一致,是", "Совпадает,Да", "Match,Yes")
-        #expect(csv.hasSuffix(",\(flags),\(note)\r\n"))
+        #expect(csv.contains(",\(L10n.text("history.note")),\(L10n.text("review.failedHosts")),\(L10n.text("review.title"))\r\n"))
+        #expect(csv.hasSuffix(",\(flags),\(note),,\r\n"))
 
         let json = try await store.exportJSON(entries: [entry])
         let rows = try #require(JSONSerialization.jsonObject(with: json) as? [[String: Any]])

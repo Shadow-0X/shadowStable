@@ -59,6 +59,7 @@ extension AppViewModel {
 
     var safeLaunchHint: String {
         if isGuardTripped { return recoveryHint }
+        if !warningNotes.isEmpty { return L10n.text("review.launchHint") }
         guard !lastRecoveryReview.allowsLaunch, let report = latestReport,
               report.id == verifiedReportID, verifiedRevision == passiveMonitor.revision.current,
               RecoveryReview.isFresh(report) else { return L10n.text("menu.checkHint") }
