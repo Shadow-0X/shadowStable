@@ -22,6 +22,12 @@ extension AppViewModel {
     var gateLocked: Bool { relaunchPresentation.locked }
     var guardTripHint: String { L10n.text(relaunchPresentation.hint) }
 
+    var showsUnlockedGate: Bool {
+        !isGuardTripped && pendingRiskDecisions == 0 && settings.guardEnabled &&
+        settings.hasEffectiveGuardRule && settings.blockRelaunchWhileTripped &&
+        settings.guardTargetApps.contains { $0.isEnabled && !$0.isCommandLine }
+    }
+
     var protectionTitle: String {
         if showsGuardLock { return L10n.text(relaunchPresentation.title) }
         switch guardPresentation {
@@ -57,11 +63,29 @@ extension AppViewModel {
         }
     }
 
+    // Only an in-session approval on this route can have expired. A restored
+    // report, a revoked approval and a partial review require a new full check.
+    private var reviewedLaunchReport: StabilityReport? {
+        guard let report = latestReport, report.id == verifiedReportID,
+              verifiedRevision == passiveMonitor.revision.current else { return nil }
+        return report
+    }
+
+    var unavailableLaunchTitle: String {
+        if isGuardTripped { return L10n.text("ui.menu.unavailable") }
+        if !recheckingEgress && !passiveMonitor.revision.isChecking,
+           lastRecoveryReview.allowsLaunch, let report = reviewedLaunchReport,
+           launchReviewExpired || Date() > RecoveryReview.deadline(report) {
+            return L10n.text("ui.menu.launchExpired")
+        }
+        return L10n.text("ui.menu.launchReview")
+    }
+
     var safeLaunchHint: String {
         if isGuardTripped { return recoveryHint }
+        if recheckingEgress || passiveMonitor.revision.isChecking { return L10n.text("check.busy") }
         if !warningNotes.isEmpty { return L10n.text("review.launchHint") }
-        guard !lastRecoveryReview.allowsLaunch, let report = latestReport,
-              report.id == verifiedReportID, verifiedRevision == passiveMonitor.revision.current,
+        guard !lastRecoveryReview.allowsLaunch, let report = reviewedLaunchReport,
               RecoveryReview.isFresh(report) else { return L10n.text("menu.checkHint") }
         return recoveryHint
     }
@@ -69,8 +93,7 @@ extension AppViewModel {
     var recoveryHint: String {
         if isChecking || passiveStatus.isRechecking { return L10n.text("check.busy") }
         if isGuardTripped && settings.recoveryMode == .manual { return L10n.text("recovery.manualLock") }
-        guard let report = latestReport, report.id == verifiedReportID,
-              verifiedRevision == passiveMonitor.revision.current else { return L10n.text("recovery.recheck") }
+        guard let report = reviewedLaunchReport else { return L10n.text("recovery.recheck") }
         switch lastRecoveryReview {
         case .payment:
             if !settings.expectPublicUDPBlocked && report.checks.contains(where: { $0.evidence == .stunTimeoutWithReference }) {
@@ -89,8 +112,7 @@ extension AppViewModel {
     }
 
     var priorChecksCleared: Bool {
-        guard !tripReasons.failedChecks.isEmpty, let report = latestReport, report.id == verifiedReportID,
-              verifiedRevision == passiveMonitor.revision.current else { return false }
+        guard !tripReasons.failedChecks.isEmpty, let report = reviewedLaunchReport else { return false }
         return tripReasons.failedChecks.allSatisfy { id in
             report.checks.contains { $0.id == id && RecoveryReview.cleared($0, settings: settings) }
         }
@@ -149,6 +171,10 @@ struct ProtectionHeader: View {
                 Text(viewModel.showsGuardLock
                      ? state.trippedMenuWarning ?? L10n.text("ui.tripMode")
                      : L10n.text("ui.current"))
+                if viewModel.showsUnlockedGate {
+                    Text("·")
+                    Text(L10n.text("ui.gateClear"))
+                }
                 if viewModel.recheckingEgress {
                     Text("·")
                     Text(L10n.text("check.busy")).foregroundStyle(Color.ssAccent)
@@ -161,6 +187,11 @@ struct ProtectionHeader: View {
                 .foregroundStyle(Color.ssPrimary)
                 .accessibilityAddTraits(.isHeader)
             Text(explanation).font(.body).foregroundStyle(Color.ssSecondary).lineSpacing(2)
+            if viewModel.showsUnlockedGate, !viewModel.canSafelyLaunchProtectedApps,
+               !viewModel.recheckingEgress, !viewModel.launchableGuardTargets.isEmpty {
+                Text(viewModel.unavailableLaunchTitle + " · " + viewModel.safeLaunchHint)
+                    .font(.callout).foregroundStyle(Color.ssSecondary)
+            }
             FlowLayout(horizontalSpacing: 10, verticalSpacing: 7) {
                 CheckButton(viewModel: viewModel)
                 if viewModel.showsGuardLock {

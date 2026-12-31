@@ -255,7 +255,9 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
                 count += 1
                 if !isFlag && titles.count < 2 {
                     let hosts = item.failedCoreHosts
-                    if let host = hosts.first {
+                    if item.id == "ip.claude_exit", item.failureReason == .unreachable {
+                        titles.append(L10n.text("ui.menu.exitUnverified"))
+                    } else if let host = hosts.first {
                         let extra = hosts.count > 1 ? " +\(hosts.count - 1)" : ""
                         titles.append(item.alertTitle + " · " + host + extra)
                     } else {
@@ -331,6 +333,9 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         if case .paused(let until) = viewModel.guardPresentation {
             return L10n.text("menu.autoResume", UIFormatters.shortHourMinute(until))
         }
+        if viewModel.showsUnlockedGate {
+            return viewModel.protectionTitle + " · " + L10n.text("ui.gateClear")
+        }
         return viewModel.protectionTitle
     }
 
@@ -366,11 +371,14 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         guard viewModel.showsGuardLock else { return nil }
         let reasons = viewModel.tripReasons
         var parts: [String] = []
-        if reasons.risk != nil && !viewModel.priorChecksCleared { parts.append(L10n.text("ui.menu.risk")) }
+        if reasons.risk != nil && !viewModel.priorChecksCleared {
+            parts.append(L10n.text(viewModel.outageReview != nil ? "reason.coreUnavailable" : "ui.menu.risk"))
+        }
         if reasons.disconnect != nil { parts.append(L10n.text("ui.menu.disconnect")) }
         if reasons.baseline != nil { parts.append(L10n.text("ui.menu.mismatch")) }
-        parts.append(viewModel.recoveryHint)
-        return parts.joined(separator: L10n.text("list.separator"))
+        guard !parts.isEmpty else { return viewModel.recoveryHint }
+        let cause = parts.joined(separator: L10n.text("list.separator"))
+        return L10n.text("ui.menu.tripCause", cause) + " · " + viewModel.recoveryHint
     }
 
     internal func buildAccessibilitySummary(_ alerts: MenuAlerts) -> String {
@@ -381,7 +389,11 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         }
         parts.append(monitorTitle)
         parts.append(viewModel.egressLabel)
-        if !viewModel.canSafelyLaunchProtectedApps { parts.append(L10n.text("ui.menu.unavailable")) }
+        if !viewModel.showsGuardLock, !viewModel.canSafelyLaunchProtectedApps,
+           !viewModel.launchableGuardTargets.isEmpty {
+            parts.append(viewModel.unavailableLaunchTitle)
+            parts.append(viewModel.safeLaunchHint)
+        }
         parts.append(reportTitle(alerts))
         if let summary = alerts.summaryLine { parts.append(summary.text) }
         if let flags = alerts.additionalFlagLine { parts.append(flags.text) }
@@ -601,7 +613,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         }
         safeLaunchMenuItem.isHidden = false
         let allowed = viewModel.canSafelyLaunchProtectedApps
-        safeLaunchMenuItem.title = allowed ? L10n.text("ui.menu.launch") : L10n.text("ui.menu.unavailable")
+        safeLaunchMenuItem.title = allowed ? L10n.text("ui.menu.launch") : viewModel.unavailableLaunchTitle
         safeLaunchMenuItem.image = symbolImage(
             allowed ? "play.circle" : "minus.circle",
             color: allowed ? .systemGreen : .secondaryLabelColor

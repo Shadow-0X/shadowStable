@@ -189,7 +189,7 @@
 "error.send" = "UDP 傳送失敗";
 "error.socket" = "建立 UDP 通訊端失敗";
 "error.timeout" = "逾時";
-"error.tls" = "TLS 握手中斷/EOF ({0})";
+"error.tls" = "TLS 安全連線失敗（{0}）";
 "error.url" = "無效的 URL";
 
 "event.blocked" = "檢測未通過或門禁已鎖定，無法從此處啟動 {0}";
@@ -213,7 +213,7 @@
 "event.unlock" = "已手動解除熔斷門禁鎖定";
 "event.unresolved" = "目前出口仍存在異常";
 
-"exit.failed" = "無法連線 claude.ai/cdn-cgi/trace（{0}）";
+"exit.failed" = "無法連線 claude.ai/cdn-cgi/trace（{0}），主站出口未核驗";
 "exit.ipv6" = "Claude 出口經由 IPv6（建議固定 IPv4 出口；TLS {0}）";
 "exit.malformed" = "主站已回應，但未返回有效的出口位址。";
 "exit.restricted" = "出口位於受限地區 {0}（TLS {1} · WARP {2}）";
@@ -410,7 +410,7 @@
 "menu.autoResume" = "異常熔斷：已暫停至 {0}（自動恢復）";
 "menu.baseline" = "基線：{0}";
 "menu.busy" = "正在檢測中…";
-"menu.checkHint" = "請複檢網路，在允許啟動後 60 秒內開啟。";
+"menu.checkHint" = "從選單啟動需要 60 秒內通過的完整檢測，請重新檢測。";
 "menu.checking" = "狀態：正在檢測";
 "menu.checkingIP" = "出口 IP：檢測中…";
 "menu.copyIP" = "出口 IP：{0}（按一下拷貝）";
@@ -618,6 +618,7 @@
 "proxy.unknown" = "系統代理狀態未知";
 
 "reason.allFailed" = "快速檢查未取得有效出口 IP，無法確認是否偏離基準";
+"reason.coreUnavailable" = "核心服務連線失敗";
 "reason.failures" = "檢測到高風險異常（{0}）";
 "reason.local" = "本機網路路徑中斷（Wi-Fi / 閘道斷連）";
 "reason.mismatch" = "出口 IP 偏離基線（基線 {0} → 目前 {1}）";
@@ -663,8 +664,8 @@
 "recovery.manualHint" = "複檢只更新結果。請確認風險解除後，手動管理鎖定。";
 "recovery.expectedUDP" = "預期封鎖公網 UDP";
 "recovery.expectedUDPHint" = "僅在閘道已限制公網 UDP 時開啟。按原因複檢時，若兩次主站出口一致且獲准，單純的 STUN 逾時可不阻止恢復。UDP 仍未核驗，實測不一致或原洩漏未排除時仍鎖定。";
-"recovery.recheck" = "等待複檢，請確認網路已恢復";
-"recovery.manualLock" = "已設為僅手動解鎖";
+"recovery.recheck" = "等待複檢，網路恢復後請點「複檢網路」";
+"recovery.manualLock" = "僅手動解鎖，請確認風險解除後再管理鎖定";
 "recovery.payment" = "Stripe 付款連線尚未恢復";
 "recovery.udp" = "STUN 逾時，UDP 出口尚未核驗";
 "recovery.both" = "UDP 尚未核驗，Stripe 付款連線異常";
@@ -987,6 +988,11 @@
 "ui.menu.mutedCount" = "已忽略 {0} 項";
 "ui.menu.risk" = "高風險";
 "ui.menu.targets" = "自動強制結束目標 · {0}{1}";
+"ui.gateClear" = "門禁未鎖定";
+"ui.menu.exitUnverified" = "Claude 連線失敗，出口未核驗";
+"ui.menu.launchExpired" = "選單啟動的檢測結果已過期";
+"ui.menu.launchReview" = "從選單啟動需複檢";
+"ui.menu.tripCause" = "觸發原因 · {0}";
 "ui.menu.unavailable" = "目前無法從這裡啟動";
 "ui.menu.unlockBody" = "所有鎖定原因都會立即清除，系統不會重新檢測網路。風險可能仍在，受控軟體重新啟動時可能會發出網路請求。";
 "ui.menu.unlockTitle" = "立即解除鎖定？";
@@ -1142,11 +1148,14 @@
 "receipts.address" = "出口 IP 不在允許範圍內";
 "receipts.clear" = "本機會同時清除處置記錄。";
 "receipts.command" = "手動確認";
+"receipts.evidence" = "回執按程序計數。訊號傳送成功不代表已確認結束，也無法說明門禁目前是否鎖定。";
 "receipts.exit" = "已確認收到訊號的程序已結束";
 "receipts.failed" = "未能儲存處置詳情，請檢查本機資料目錄。";
+"receipts.riskRule" = "觸發高風險規則";
 "receipts.gate" = "風險鎖定期間再次啟動";
 "receipts.manual" = "手動強制結束";
 "receipts.noOrigin" = "此操作沒有檢測起點，未驗證是否結束。";
+"receipts.noResult" = "無最終觀察記錄";
 "receipts.region" = "出口地區不在允許範圍內";
 "receipts.request" = "首次強制結束要求";
 "receipts.scope" = "保留最近 {0} 次處置。僅計算已確認的結束時間。記錄只存於本機，不會隨歷史匯出。";

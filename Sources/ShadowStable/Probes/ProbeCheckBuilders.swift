@@ -988,7 +988,8 @@ extension StabilityProbeService {
                 status: incomplete ? .warn : .fail,
                 value: incomplete ? L10n.text("latency.incomplete") : L10n.text("latency.unavailable"),
                 detail: detail,
-                latencyMs: claudeAI?.latencyMs ?? apiProbe?.latencyMs
+                latencyMs: claudeAI?.latencyMs ?? apiProbe?.latencyMs,
+                failureReason: incomplete ? nil : .unreachable
             )
         }
 

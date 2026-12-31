@@ -4,6 +4,36 @@ public enum GuardRecoveryMode: String, Codable, CaseIterable, Sendable {
     case byCause, strict, manual
 }
 
+/// Only the existing monitor timer offers these opportunities. A tick never
+/// attests to recovery, it only authorizes a fresh full check.
+struct LockReviewTick: Sendable {
+    let regular: Bool
+    let now: ContinuousClock.Instant
+}
+
+struct CoreOutageReview {
+    private let started: ContinuousClock.Instant
+    private var next: Duration? = .seconds(15)
+
+    init?(report: StabilityReport, now: ContinuousClock.Instant = .now) {
+        guard report.overallVerdict == .blocked, report.matchesBaseline != false,
+              !report.ipChangedFromPrevious, !report.checks.contains(where: { $0.evidence == .udpMismatch }) else {
+            return nil
+        }
+        guard VerdictEvaluator.onlyCoreOutage(report.checks) else { return nil }
+        started = now
+    }
+
+    /// Deadlines belong to the first lock, not to each successive failure.
+    /// Skip missed slots after sleep instead of replaying them in a burst.
+    mutating func take(at now: ContinuousClock.Instant) -> Bool {
+        let elapsed = now - started
+        guard let next, elapsed >= next else { return false }
+        self.next = elapsed < .seconds(45) ? .seconds(60) : nil
+        return elapsed < .seconds(90)
+    }
+}
+
 /// A full check can authorize recovery without changing its recorded verdict.
 /// The caller separately verifies the sampling revision and the lock generation.
 enum RecoveryReview: Equatable, Sendable {
@@ -16,9 +46,12 @@ enum RecoveryReview: Equatable, Sendable {
 
     static let requiredChecks = CheckItemResult.builtInIDs
 
+    static func deadline(_ report: StabilityReport) -> Date {
+        min(report.timestamp, report.egressObservedAt ?? report.timestamp).addingTimeInterval(60)
+    }
+
     static func isFresh(_ report: StabilityReport, at now: Date = Date()) -> Bool {
-        (-60...0).contains(report.timestamp.timeIntervalSince(now)) &&
-        (-60...0).contains((report.egressObservedAt ?? report.timestamp).timeIntervalSince(now))
+        report.timestamp <= now && (report.egressObservedAt ?? report.timestamp) <= now && now <= deadline(report)
     }
 
     static func cleared(_ check: CheckItemResult, settings: AppSettings) -> Bool {

@@ -1971,7 +1971,9 @@ struct CoreTests {
         #expect(intercepted == true)
         #expect(backend.killedPIDs.contains(41002))
         #expect(vm.lastGuardAction?.trigger == .launchGate)
-        #expect(vm.lastGuardObservation == nil)
+        let untracked = try #require(vm.lastGuardObservation)
+        #expect(untracked.finished && untracked.sentCount == 1 && untracked.confirmedCount == 0)
+        #expect(untracked.exitMS == nil && backend.queries.isEmpty)
         #expect(vm.isGuardTripped == true)
 
         // Pause guard -> relaunch must NOT be intercepted while paused
@@ -3913,7 +3915,11 @@ extension CoreTests {
             #expect(await quick.callCount == 2)
             #expect(backend.attempts == [114])
             #expect(vm.lastGuardAction?.trigger == .launchGate)
-            #expect(vm.lastGuardObservation == nil)
+            await vm.guardObservationTask?.value
+            let observation = try #require(vm.lastGuardObservation)
+            #expect(observation.trigger == .launchGate && observation.confirmedCount == 1)
+            #expect(observation.finished && observation.exitMS != nil)
+            #expect(backend.queries.map(\.pid) == [114])
             #expect(vm.isGuardTripped)
             await vm.shutdown()
         }

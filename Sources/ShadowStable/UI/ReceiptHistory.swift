@@ -34,7 +34,7 @@ struct ReceiptDetails: View {
         switch receipt.reason {
         case .address: L10n.text("receipts.address")
         case .region: L10n.text("receipts.region")
-        case .risk: L10n.text("ui.menu.risk")
+        case .risk: L10n.text("receipts.riskRule")
         case .disconnect: L10n.text("ui.menu.disconnect")
         case .pathLost: L10n.text("reason.local")
         case .relaunch: L10n.text("receipts.gate")
@@ -42,12 +42,17 @@ struct ReceiptDetails: View {
         }
     }
 
-    private var outcome: String {
+    var outcome: String {
         var parts = [L10n.text("ui.receipt.sentCount", receipt.sent)]
         if receipt.failed > 0 { parts.append(L10n.text("ui.receipt.failedCount", receipt.failed)) }
         if receipt.confirmed > 0 { parts.append(L10n.text("ui.receipt.confirmed", receipt.confirmed)) }
         if receipt.sent > receipt.confirmed {
-            parts.append(L10n.text("ui.receipt.unconfirmed", receipt.sent - receipt.confirmed))
+            if receipt.decisionMS == nil {
+                parts.append(L10n.text("ui.receipt.noCheck"))
+            } else {
+                parts.append(L10n.text("ui.receipt.unconfirmed", receipt.sent - receipt.confirmed))
+                parts.append(L10n.text(receipt.hasFinalObservation ? "ui.receipt.finished" : "receipts.noResult"))
+            }
         }
         return parts.joined(separator: " · ")
     }
@@ -61,6 +66,8 @@ struct ReceiptDetails: View {
                 stage("receipts.request", receipt.requestAt, receipt.requestMS)
                 if let exit = receipt.confirmedAt { stage("receipts.exit", exit, receipt.exitMS) }
                 Text(L10n.text(receipt.decisionMS == nil ? "receipts.noOrigin" : "receipts.timing"))
+                    .font(.callout).foregroundStyle(Color.ssSecondary)
+                Text(L10n.text("receipts.evidence"))
                     .font(.callout).foregroundStyle(Color.ssSecondary)
             }
             .padding(.vertical, 8).textSelection(.enabled)

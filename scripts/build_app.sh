@@ -36,8 +36,8 @@ PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 APP_NAME="shadowStable"
 EXECUTABLE_NAME="shadowStable"
 BUNDLE_ID="com.shadowstable.app"
-VERSION_SHORT="1.3.18"
-VERSION_BUILD="26"
+VERSION_SHORT="1.3.19"
+VERSION_BUILD="27"
 APPLICATIONS_BUNDLE="/Applications/$APP_NAME.app"
 if $install; then require_unused "$APPLICATIONS_BUNDLE"; fi
 

@@ -67,15 +67,23 @@ extension AppViewModel {
                                        isQuick: quick))
     }
 
-    // One deadline per displayed reading. At expiry obtain the monitor's latest
-    // local snapshot, without starting a probe or polling the UI every second.
+    // Share one wake-up between the menu approval and the longer egress display
+    // lifetime. Expiring a shortcut must not expire the exit or start a probe.
     func scheduleEvidenceExpiry() {
         expiryTask?.cancel()
         expiryTask = nil
         guard !isShuttingDown else { return }
-        displayedEgress = egressStatus(at: Date())
+        let now = Date()
+        let launchDeadline = latestReport.map(RecoveryReview.deadline)
+        launchReviewExpired = launchDeadline.map { now > $0 } ?? false
+        displayedEgress = egressStatus(at: now)
         guard let sample = displayedEgress.reading else { return }
-        let delay = sample.at.addingTimeInterval(egressLifetime).timeIntervalSinceNow
+        var expires = sample.at.addingTimeInterval(egressLifetime)
+        if let launchDeadline, !launchReviewExpired,
+           settings.guardTargetApps.contains(where: { $0.isEnabled && !$0.isCommandLine }) {
+            expires = min(expires, launchDeadline.addingTimeInterval(0.01))
+        }
+        let delay = expires.timeIntervalSinceNow
         expiryTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(max(0, delay))) } catch { return }
             guard let self else { return }

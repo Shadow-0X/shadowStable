@@ -87,14 +87,9 @@ struct GuardCheckStart: Sendable {
     let trigger: RecordTrigger
     let instant: ContinuousClock.Instant
 
-    init?(_ trigger: RecordTrigger, at instant: ContinuousClock.Instant = .now) {
-        switch trigger {
-        case .passiveNetworkChange, .passiveWake, .passiveIPChange, .appOpen, .manualClick:
-            self.trigger = trigger
-            self.instant = instant
-        case .launchGate:
-            return nil
-        }
+    init(_ trigger: RecordTrigger, at instant: ContinuousClock.Instant = .now) {
+        self.trigger = trigger
+        self.instant = instant
     }
 
     func elapsedMS(to time: ContinuousClock.Instant = .now) -> Int {
@@ -103,7 +98,7 @@ struct GuardCheckStart: Sendable {
 }
 
 struct GuardMonitorHooks: Sendable {
-    let context: @MainActor @Sendable () -> (settings: AppSettings, previousIP: String?, inspectCLI: Bool, reviewLock: Bool)
+    let context: @MainActor @Sendable (LockReviewTick?) -> (settings: AppSettings, previousIP: String?, inspectCLI: Bool, reviewLock: Bool)
     let cliGate: @MainActor @Sendable (UInt64, GuardCheckStart?) async -> Void
     let anomaly: @MainActor @Sendable (ImmediateAnomalyEvent, UInt64, GuardCheckStart?) async -> GuardActionRecord?
     let recordAction: @MainActor @Sendable (GuardActionRecord, AppSettings, String?) -> Void
@@ -143,18 +138,21 @@ public actor PassiveMonitor {
     private var hooks: GuardMonitorHooks?
     private var lifecycle: UInt64 = 0
     private var samplingStamp: UInt64? {
-        didSet {
-            if samplingStamp != oldValue {
-                foregroundWaiter?.resume()
-                foregroundWaiter = nil
-            }
-        }
+        didSet { resumeForegroundWaiter() }
     }
     // AppViewModel admits only one foreground task. Allocate a waiter only
     // on overlap; steady-state sampling needs no extra continuation.
     private var foregroundWaiter: CheckedContinuation<Void, Never>?
     private var sampleID: UInt64 = 0
-    private var escalatingStamp: UInt64?
+    private var escalatingStamp: UInt64? {
+        didSet { resumeForegroundWaiter() }
+    }
+
+    private func resumeForegroundWaiter() {
+        guard let waiter = foregroundWaiter else { return }
+        foregroundWaiter = nil
+        waiter.resume()
+    }
     private var runningPollFull = false
     private var pendingPollFull: FullSample?
     private var completedFull: (stamp: UInt64, at: ContinuousClock.Instant, periodic: Bool, review: Bool)?
@@ -273,10 +271,10 @@ public actor PassiveMonitor {
 
     // A foreground check joining the same launch must not evaluate an unconfirmed
     // fallback a second time or use its own copy of a report to release a fresh lock.
-    func foregroundReview(stamp: UInt64, since start: ContinuousClock.Instant) async
+    func foregroundReview(stamp: UInt64, since start: ContinuousClock.Instant, waitForFull: Bool = false) async
         -> (covered: Bool, confirmedAllowed: Bool) {
         if immediateStamp == stamp { await immediateTask?.value }
-        if samplingStamp == stamp, revision.accepts(stamp) {
+        while revision.accepts(stamp), samplingStamp == stamp || (waitForFull && escalatingStamp == stamp) {
             guard foregroundWaiter == nil else { return (true, false) }
             await withCheckedContinuation { foregroundWaiter = $0 }
         }
@@ -440,7 +438,7 @@ public actor PassiveMonitor {
 
     private func context() async -> (settings: AppSettings, previousIP: String?) {
         if let hooks {
-            let input = await hooks.context()
+            let input = await hooks.context(nil)
             return (input.settings, input.previousIP)
         }
         return (await historyStore.getSettings(), await historyStore.lastRecordedIPv4())
@@ -635,8 +633,8 @@ public actor PassiveMonitor {
                 return nil
             }
         }
-        // Reuse the ordinary interval only. A stable address alone cannot prove recovery
-        // from a service failure. Never turn the guard's second-by-second samples into full probes.
+        // Ordinary checks and the two bounded outage retries may escalate at
+        // the same address. A quick sample alone cannot prove recovery.
         let dueReview = reviewLock && !runningPollFull && escalatingStamp == nil &&
             settings.matchesAllowedBaseline(ip: effective.ipv4) != false &&
             settings.matchesAllowedCountry(countryCode: effective.loc) != false
@@ -882,7 +880,7 @@ public actor PassiveMonitor {
         scheduleDebouncedCheck(trigger: .passiveWake, delaySeconds: wakeDebounceSeconds, receivedAt: receivedAt)
     }
 
-    func handleTimerTick(session: UInt64? = nil) async {
+    func handleTimerTick(session: UInt64? = nil, now: ContinuousClock.Instant = .now) async {
         guard isRunning, !Task.isCancelled, session == nil || session == timerGeneration else { return }
         let stamp = revision.current
         ticksUntilPassive -= 1
@@ -896,9 +894,10 @@ public actor PassiveMonitor {
             checkingTarget = true
             defer { checkingTarget = false }
             let origin = GuardCheckStart(.passiveIPChange)
-            let input = await hooks.context()
+            let available = networkSatisfied && samplingStamp != stamp && !runningPollFull && escalatingStamp == nil
+            let input = await hooks.context(available ? LockReviewTick(regular: ordinary, now: now) : nil)
             let settings = input.settings
-            reviewLock = ordinary && input.reviewLock
+            reviewLock = input.reviewLock
             guard settings.guardEnabled, settings.hasEffectiveGuardRule, settings.passiveMonitoringEnabled,
                   revision.accepts(stamp) || (input.inspectCLI && revision.acceptsLaunch(since: stamp, underIndependentLock: true))
             else { return }
@@ -912,7 +911,7 @@ public actor PassiveMonitor {
                 // The CLI gate can survive a route event. The old network
                 // sample and its idle hints cannot.
                 guard revision.accepts(stamp), session == nil || session == timerGeneration else { return }
-                if !ordinary && !sample.active {
+                if !ordinary && !sample.active && !reviewLock {
                     idleTicks = settings.guardTargetApps.contains { $0.isEnabled && $0.isCommandLine } ? 0 : 4
                     return
                 }
@@ -921,7 +920,7 @@ public actor PassiveMonitor {
         guard samplingStamp != stamp, ordinary || guardPolling else { return }
         if networkSatisfied {
             _ = await runCheck(trigger: .passiveIPChange, stamp: stamp, polling: true,
-                               supplemental: !ordinary, reviewLock: reviewLock)
+                               supplemental: !ordinary && !reviewLock, reviewLock: reviewLock)
         } else if guardPolling {
             checkingTarget = true
             defer { checkingTarget = false }

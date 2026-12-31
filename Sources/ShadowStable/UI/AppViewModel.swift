@@ -60,6 +60,7 @@ public final class AppViewModel {
         var reason: String? { risk ?? disconnect ?? baseline }
     }
     internal var tripReasons = TripReasons()
+    @ObservationIgnored internal var outageReview: CoreOutageReview?
     @ObservationIgnored internal var lastActionInstant: ContinuousClock.Instant?
     @ObservationIgnored internal var pendingRiskDecisions = 0
     public var isGuardTripped: Bool { tripReasons.reason != nil }
@@ -73,6 +74,7 @@ public final class AppViewModel {
 
     @ObservationIgnored internal var restoredReportID: UUID?
     internal var displayedEgress: EgressStatus = .waiting
+    internal var launchReviewExpired = false
     @ObservationIgnored internal var expiryTask: Task<Void, Never>?
     @ObservationIgnored private(set) var expiredThrough: Date?
     public internal(set) var latestReport: StabilityReport? {
@@ -251,7 +253,7 @@ public final class AppViewModel {
     public var canSafelyLaunchProtectedApps: Bool {
         guard !isShuttingDown, !isChecking, !passiveMonitor.revision.isChecking, !isGuardTripped, let report = latestReport,
               report.id == verifiedReportID, verifiedRevision == passiveMonitor.revision.current,
-              RecoveryReview.isFresh(report),
+              !launchReviewExpired, RecoveryReview.isFresh(report),
               currentIPv4 == report.snapshot.ipv4, lastRecoveryReview.allowsLaunch else { return false }
         return settings.allowsLaunch(ip: report.snapshot.ipv4, country: report.snapshot.countryCode)
     }
@@ -364,9 +366,9 @@ public final class AppViewModel {
         scheduleGuardAutoResumeIfNeeded()
         if enableLaunchGateObserver { installLaunchGateObserver() }
         await passiveMonitor.connect(GuardMonitorHooks(
-            context: { [weak self] in
+            context: { [weak self] tick in
                 guard let self, !self.isShuttingDown else { return (.default, nil, false, false) }
-                let review = self.isGuardTripped && self.settings.recoveryMode != .manual && !self.isChecking
+                let review = tick.map { self.takeLockReview($0) } ?? false
                 return (self.settings, self.previousRecordedIP, self.needsCLIGate, review)
             },
             cliGate: { [weak self] stamp, origin in
@@ -524,12 +526,18 @@ public final class AppViewModel {
         guard !Task.isCancelled, !isShuttingDown else { return }
         let stamp = passiveMonitor.revision.current
         if let launchConfirmation, launchConfirmation != stamp { return }
-        let trip = passiveMonitor.revision.tripSequence
-        let since = ContinuousClock.now - (trigger == .appOpen ? .seconds(appOpenGuardInterval) : .zero)
+        var trip = passiveMonitor.revision.tripSequence
+        var since = ContinuousClock.now - (trigger == .appOpen ? .seconds(appOpenGuardInterval) : .zero)
         if settings.guardEnabled {
-            let review = await passiveMonitor.foregroundReview(stamp: stamp, since: since)
+            let review = await passiveMonitor.foregroundReview(stamp: stamp, since: since,
+                                                              waitForFull: trigger == .manualClick)
             guard accepts(stamp) else { return }
-            if review.covered {
+            if review.covered && trigger == .manualClick && tripReasons.risk != nil {
+                // The older check enforced its decision first. An explicit
+                // recheck of a remaining risk needs a new sample after that lock.
+                trip = passiveMonitor.revision.tripSequence
+                since = .now
+            } else if review.covered {
                 if launchConfirmation == stamp { passiveMonitor.revision.completeRecoveryReview(at: stamp) }
                 return
             }
@@ -559,7 +567,7 @@ public final class AppViewModel {
             let note = report.automaticDiagnosticNote(guardAction: action)
             let (savedReport, _) = try await historyStore.recordReport(report, note: note, guardActionID: action?.receiptID)
             let entries = await historyStore.getHistory()
-            guard accepts(stamp) else { return }
+            guard accepts(stamp), latestReport?.id == report.id else { return }
             historyEntries = entries
             latestReport = savedReport
             lastErrorMessage = nil

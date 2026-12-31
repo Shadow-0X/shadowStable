@@ -94,6 +94,14 @@ extension AppViewModel {
             && settings.guardTargetApps.contains { $0.isEnabled && $0.isCommandLine }
     }
 
+    func takeLockReview(_ tick: LockReviewTick) -> Bool {
+        guard isGuardTripped, settings.guardEnabled, settings.passiveMonitoringEnabled,
+              settings.recoveryMode != .manual, !isChecking, pendingRiskDecisions == 0 else { return false }
+        // A scheduled check that falls in a retry slot also consumes that slot.
+        let early = outageReview?.take(at: tick.now) == true
+        return tick.regular || early
+    }
+
     internal func enforceCLIGate(stamp: UInt64, origin: GuardCheckStart?) async {
         guard needsCLIGate, acceptsLaunch(since: stamp), let reason = guardTripReason else { return }
         _ = await enforce(reason: L10n.text("event.relaunch", reason), trigger: .launchGate,
@@ -221,7 +229,7 @@ extension AppViewModel {
                     trip.failedChecks.insert(check.id)
                 }
             }
-            recordTrip(trip, at: report.timestamp)
+            recordTrip(trip, at: report.timestamp, report: report)
         } else if mayRecover, isGuardTripped, settings.recoveryMode != .manual,
                   lastRecoveryReview.allowsLaunch, accepts(stamp) {
             clearGuardTripState()
@@ -262,7 +270,15 @@ extension AppViewModel {
         recordTrip(baselineOnly ? TripReasons(baseline: reason) : TripReasons(risk: reason), at: timestamp)
     }
 
-    private func recordTrip(_ reasons: TripReasons, at timestamp: Date) {
+    private func recordTrip(_ reasons: TripReasons, at timestamp: Date, report: StabilityReport? = nil) {
+        // Only a new, isolated reachability failure gets a short review window.
+        // A repeated failure cannot replenish it. Independent risks retire it.
+        if reasons.baseline == nil, reasons.disconnect == nil, reasons.risk != nil,
+           let report, let review = CoreOutageReview(report: report) {
+            if !isGuardTripped { outageReview = review }
+        } else {
+            outageReview = nil
+        }
         passiveMonitor.revision.invalidateRecovery()
         verifiedRevision = nil
         verifiedReportID = nil
@@ -277,6 +293,7 @@ extension AppViewModel {
     }
 
     internal func clearGuardTripState() {
+        outageReview = nil
         launchGateRevision.advance()
         tripReasons = TripReasons()
         guardTrippedAt = nil
@@ -335,6 +352,7 @@ extension AppViewModel {
         bundlePath: String?,
         startTimeMicros: UInt64? = nil
     ) async -> Bool {
+        let launchStart = GuardCheckStart(.launchGate)
         let initial = passiveMonitor.revision.current
         let gateStamp = launchGateRevision.current
         let lockedAtLaunch = hasIndependentLaunchLock
@@ -359,7 +377,7 @@ extension AppViewModel {
               let (target, instance) = match else { return false }
         var stamp = refreshed
         if !isGuardTripped || !settings.blockRelaunchWhileTripped {
-            await passiveMonitor.requestCheck(trigger: .launchGate, ifCurrent: stamp)
+            await passiveMonitor.requestCheck(trigger: .launchGate, ifCurrent: stamp, receivedAt: launchStart.instant)
             return false
         }
 
@@ -389,7 +407,7 @@ extension AppViewModel {
 
         let reason = L10n.text("event.relaunch", guardTripReason ?? L10n.text("event.unresolved"))
         guard let record = await enforce(reason: reason, trigger: .launchGate, ip: checkedIP,
-                                         stamp: stamp, cause: .relaunch, launchedProcess: instance),
+                                         stamp: stamp, cause: .relaunch, origin: launchStart, launchedProcess: instance),
               acceptsLaunch(since: stamp), record.terminatedApps.contains(where: { $0.pid == pid }) else { return false }
         if settings.notifyOnIPChange && record.failedApps.isEmpty {
             notificationService.postLaunchGateBlockedNotification(targetName: target.displayName, reason: reason)

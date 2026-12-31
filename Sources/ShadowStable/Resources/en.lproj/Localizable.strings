@@ -189,7 +189,7 @@
 "error.send" = "UDP send failed";
 "error.socket" = "Couldn’t create UDP socket";
 "error.timeout" = "Timed out";
-"error.tls" = "TLS handshake interrupted / EOF ({0})";
+"error.tls" = "TLS connection failed ({0})";
 "error.url" = "Invalid URL";
 
 "event.blocked" = "Can’t launch {0} from here until checks pass and the lock is released.";
@@ -213,7 +213,7 @@
 "event.unlock" = "Relaunch lock released manually";
 "event.unresolved" = "The connection still needs attention";
 
-"exit.failed" = "Can’t reach claude.ai/cdn-cgi/trace ({0})";
+"exit.failed" = "Could not reach claude.ai/cdn-cgi/trace ({0}). Main site exit unverified.";
 "exit.ipv6" = "Claude uses IPv6. Consider a fixed IPv4 address (TLS {0}).";
 "exit.malformed" = "The site responded without a valid public IP.";
 "exit.restricted" = "Restricted region {0} (TLS {1} · WARP {2})";
@@ -410,7 +410,7 @@
 "menu.autoResume" = "Protection resumes at {0}";
 "menu.baseline" = "Baseline: {0}";
 "menu.busy" = "Checking…";
-"menu.checkHint" = "Recheck the network and launch within 60 seconds of approval.";
+"menu.checkHint" = "Run a full check again. Menu launch requires approval within the last 60 seconds.";
 "menu.checking" = "Checking";
 "menu.checkingIP" = "Public IP: checking…";
 "menu.copyIP" = "Public IP: {0} (click to copy)";
@@ -618,6 +618,7 @@
 "proxy.unknown" = "System proxy status unknown";
 
 "reason.allFailed" = "The quick check returned no valid public IP. A baseline mismatch is unconfirmed.";
+"reason.coreUnavailable" = "Core service connection failed";
 "reason.failures" = "High-risk findings ({0})";
 "reason.local" = "Local connection lost (Wi-Fi or gateway disconnected)";
 "reason.mismatch" = "Public IP differs from baseline ({0} → {1})";
@@ -663,8 +664,8 @@
 "recovery.manualHint" = "Rechecks update results only. Review the risk before releasing the lock manually.";
 "recovery.expectedUDP" = "Public UDP is blocked by policy";
 "recovery.expectedUDPHint" = "Enable only if your gateway restricts public UDP. In cause-based mode, a STUN timeout alone can allow recovery after two matching approved main-site readings. UDP stays unverified. A measured mismatch or unresolved leak still blocks recovery.";
-"recovery.recheck" = "Awaiting a fresh network check";
-"recovery.manualLock" = "Manual release required";
+"recovery.recheck" = "Review pending. Recheck the network once connectivity returns.";
+"recovery.manualLock" = "Manual release only. Confirm the risk has cleared before managing the lock.";
 "recovery.payment" = "Stripe payment connection still unavailable";
 "recovery.udp" = "STUN timed out. UDP exit unverified";
 "recovery.both" = "UDP unverified and Stripe payment unavailable";
@@ -987,6 +988,11 @@
 "ui.menu.mutedCount" = "Ignored: {0}";
 "ui.menu.risk" = "High risk";
 "ui.menu.targets" = "Auto force quit · {0}{1}";
+"ui.gateClear" = "Gate unlocked";
+"ui.menu.exitUnverified" = "Claude connection failed, exit unverified";
+"ui.menu.launchExpired" = "Menu launch check expired";
+"ui.menu.launchReview" = "Menu launch needs review";
+"ui.menu.tripCause" = "Triggered by {0}";
 "ui.menu.unavailable" = "Launch unavailable here";
 "ui.menu.unlockBody" = "This clears all lock reasons immediately without rechecking the network. Risks may remain, and protected apps may send requests when relaunched.";
 "ui.menu.unlockTitle" = "Release the lock now?";
@@ -1142,11 +1148,14 @@
 "receipts.address" = "Exit IP outside allowed list";
 "receipts.clear" = "Local action records will also be cleared.";
 "receipts.command" = "User confirmation";
+"receipts.evidence" = "Counts are per process. Sending a signal does not confirm exit or show whether the launch gate is currently locked.";
 "receipts.exit" = "Exit confirmed for signaled processes";
 "receipts.failed" = "Unable to save action details. Check the local data folder.";
+"receipts.riskRule" = "High-risk rule triggered";
 "receipts.gate" = "Relaunch during a risk lock";
 "receipts.manual" = "Manual force quit";
 "receipts.noOrigin" = "No check start time or exit verification for this action.";
+"receipts.noResult" = "No final observation on record";
 "receipts.region" = "Exit region outside allowed list";
 "receipts.request" = "First quit request";
 "receipts.scope" = "Keeps the last {0} actions locally. Exit timing requires confirmation. History exports omit these details.";

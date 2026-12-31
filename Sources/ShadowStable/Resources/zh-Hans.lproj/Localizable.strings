@@ -189,7 +189,7 @@
 "error.send" = "UDP 发送失败";
 "error.socket" = "创建 UDP 套接字失败";
 "error.timeout" = "超时";
-"error.tls" = "TLS 握手中断/EOF ({0})";
+"error.tls" = "TLS 安全连接失败（{0}）";
 "error.url" = "无效的 URL";
 
 "event.blocked" = "检测未通过或门禁已锁定，无法从此处启动 {0}";
@@ -213,7 +213,7 @@
 "event.unlock" = "已手动解除熔断门禁锁定";
 "event.unresolved" = "当前出口仍存在异常";
 
-"exit.failed" = "无法连接 claude.ai/cdn-cgi/trace（{0}）";
+"exit.failed" = "无法连接 claude.ai/cdn-cgi/trace（{0}），主站出口未核验";
 "exit.ipv6" = "Claude 出口经由 IPv6（建议固定 IPv4 出口；TLS {0}）";
 "exit.malformed" = "主站已响应，但未返回有效的出口地址。";
 "exit.restricted" = "出口位于受限地区 {0}（TLS {1} · WARP {2}）";
@@ -410,7 +410,7 @@
 "menu.autoResume" = "异常熔断：已暂停至 {0}（自动恢复）";
 "menu.baseline" = "基线：{0}";
 "menu.busy" = "正在检测中…";
-"menu.checkHint" = "请复核网络，在允许启动后 60 秒内打开。";
+"menu.checkHint" = "菜单启动需要 60 秒内通过的完整检测，请重新检测。";
 "menu.checking" = "状态：正在检测";
 "menu.checkingIP" = "出口 IP：检测中…";
 "menu.copyIP" = "出口 IP：{0}（点击复制）";
@@ -618,6 +618,7 @@
 "proxy.unknown" = "系统代理状态未知";
 
 "reason.allFailed" = "速查未取得有效出口 IP，无法确认是否偏离基线";
+"reason.coreUnavailable" = "核心服务连接失败";
 "reason.failures" = "检测到高风险异常（{0}）";
 "reason.local" = "本机网络路径中断（Wi-Fi / 网关断连）";
 "reason.mismatch" = "出口 IP 偏离基线（基线 {0} → 当前 {1}）";
@@ -663,8 +664,8 @@
 "recovery.manualHint" = "复核只更新结果。请确认风险解除后，手动管理锁定。";
 "recovery.expectedUDP" = "预期阻断公网 UDP";
 "recovery.expectedUDPHint" = "仅在网关已限制公网 UDP 时开启。按原因复核时，若两次主站出口一致且获准，单纯的 STUN 超时可不阻止恢复。UDP 仍未核验，实测不一致或原泄漏未排除时仍锁定。";
-"recovery.recheck" = "等待复核，请确认网络已恢复";
-"recovery.manualLock" = "已设为仅手动解锁";
+"recovery.recheck" = "等待复核，网络恢复后请点“复核网络”";
+"recovery.manualLock" = "仅手动解锁，请确认风险解除后再管理锁定";
 "recovery.payment" = "Stripe 支付连接尚未恢复";
 "recovery.udp" = "STUN 超时，UDP 出口尚未核验";
 "recovery.both" = "UDP 尚未核验，Stripe 支付连接异常";
@@ -987,6 +988,11 @@
 "ui.menu.mutedCount" = "已忽略 {0} 项";
 "ui.menu.risk" = "高风险";
 "ui.menu.targets" = "自动强退目标 · {0}{1}";
+"ui.gateClear" = "门禁未锁定";
+"ui.menu.exitUnverified" = "Claude 连接失败，出口未核验";
+"ui.menu.launchExpired" = "菜单启动的检测结果已过期";
+"ui.menu.launchReview" = "菜单启动需复核";
+"ui.menu.tripCause" = "触发原因 · {0}";
 "ui.menu.unavailable" = "当前无法从此处启动";
 "ui.menu.unlockBody" = "所有锁定原因都会立即清除，系统不会重新检测网络。风险可能仍在，受控软件重新启动时可能会发出网络请求。";
 "ui.menu.unlockTitle" = "立即解除锁定？";
@@ -1142,11 +1148,14 @@
 "receipts.address" = "出口 IP 超出允许范围";
 "receipts.clear" = "本机会同时清空处置记录。";
 "receipts.command" = "手动确认";
+"receipts.evidence" = "回执按进程计数。信号发送成功不代表已确认退出，也无法说明门禁当前是否锁定。";
 "receipts.exit" = "确认收到信号的进程已退出";
 "receipts.failed" = "处置详情未能保存，请检查本地数据目录。";
+"receipts.riskRule" = "触发高风险规则";
 "receipts.gate" = "风险锁定期间再次启动";
 "receipts.manual" = "手动强退";
 "receipts.noOrigin" = "此操作无检测起点，退出未核验。";
+"receipts.noResult" = "无最终观察记录";
 "receipts.region" = "出口地区超出允许范围";
 "receipts.request" = "首次关停请求";
 "receipts.scope" = "保留最近 {0} 次处置。只有已确认的退出才计入耗时。记录仅保存在本机，不随历史导出。";

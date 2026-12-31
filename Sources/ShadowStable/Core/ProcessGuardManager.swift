@@ -991,8 +991,12 @@ public enum GuardPolicyEvaluator {
             if settings.killOnBlockedVerdict, report.overallVerdict == .blocked {
                 let riskChecks = failures.filter { $0.id != "local.gateway_dns" }
                 if !riskChecks.isEmpty {
-                    let titles = riskChecks.prefix(2).map(\.title).joined(separator: L10n.text("list.separator"))
-                    risk = L10n.text("reason.failures", titles)
+                    if VerdictEvaluator.onlyCoreOutage(report.checks) {
+                        risk = L10n.text("reason.coreUnavailable")
+                    } else {
+                        let titles = riskChecks.prefix(2).map(\.title).joined(separator: L10n.text("list.separator"))
+                        risk = L10n.text("reason.failures", titles)
+                    }
                     if baseline == nil, riskChecks.contains(where: {
                         $0.id == "ip.stability_baseline" && $0.failureReason == .restrictedRegion
                     }) {

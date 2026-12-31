@@ -1017,6 +1017,21 @@ public enum ProcessConflictDetector {
 // MARK: - Overall Readiness Verdict Evaluator
 
 public enum VerdictEvaluator {
+    // Several checks use the same set of traces. A transport error can fail
+    // all of them without establishing an IP change or a leak.
+    static func onlyCoreOutage(_ checks: [CheckItemResult]) -> Bool {
+        var coreUnavailable = false
+        for check in checks where check.status == .fail {
+            guard check.failureReason == .unreachable else { return false }
+            switch check.id {
+            case "ip.claude_exit", "ip.split_consistency", "claude.core_latency": coreUnavailable = true
+            case "ip.multi_service_anchors": continue
+            default: return false
+            }
+        }
+        return coreUnavailable
+    }
+
     /// Computes the overall verdict and localized summary strictly following `PROBE_SPEC.md` Section 5.1.
     /// Invariant: `.info` items NEVER downgrade `.ready` to `.caution` or `.blocked`.
     public static func evaluate(
@@ -1063,8 +1078,13 @@ public enum VerdictEvaluator {
                 summary = L10n.text("summary.change", ipPart)
             }
         case .blocked:
-            let highlights = failChecks.prefix(2).map(\.alertTitle).joined(separator: L10n.text("list.separator"))
-            summary = L10n.text("summary.blocked", failChecks.count, highlights)
+            if onlyCoreOutage(failChecks) {
+                summary = L10n.text(failChecks.contains { $0.id == "ip.claude_exit" }
+                    ? "ui.menu.exitUnverified" : "reason.coreUnavailable")
+            } else {
+                let highlights = failChecks.prefix(2).map(\.alertTitle).joined(separator: L10n.text("list.separator"))
+                summary = L10n.text("summary.blocked", failChecks.count, highlights)
+            }
         }
 
         return (verdict, summary)

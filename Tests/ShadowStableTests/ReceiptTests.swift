@@ -43,6 +43,7 @@ struct ReceiptTests {
             #expect(request >= decision)
             #expect(result.failed == (mode == "failed" ? 1 : 0))
             #expect(result.sent == (mode == "failed" ? 0 : 1))
+            #expect(result.hasFinalObservation == (mode == "exited" || mode == "unknown"))
             if mode == "exited" {
                 #expect(result.confirmed == 1)
                 #expect(try #require(result.exitMS) >= request)
@@ -63,6 +64,56 @@ struct ReceiptTests {
             #expect(await reopened.guardReceipts().isEmpty)
             if let late = vm.lastGuardObservation {
                 #expect(try await reopened.applyReceipts([.observation(late)]).isEmpty)
+            }
+        }
+    }
+
+    @Test("A launch receipt without an observation is distinct from a completed zero or partial count")
+    func launchReceiptEvidence() throws {
+        let instant = ContinuousClock.now
+        let targets = (1...11).map { TerminatedAppInfo(displayName: "Fixture", pid: Int32(7100 + $0), matchRule: "fixture") }
+        let record = GuardActionRecord(reason: "fixture", trigger: .launchGate, terminatedApps: targets, checkedTargetsCount: 1)
+        let signals = GuardSignals(firstAttempt: instant)
+        func attempt(_ origin: GuardCheckStart?) throws -> GuardReceipt {
+            try #require(GuardReceipt(record: record, reason: .risk, signals: signals,
+                                      origin: origin, decision: instant, at: Date()))
+        }
+        func legacy(_ receipt: GuardReceipt) throws -> GuardReceipt {
+            let data = try JSONEncoder().encode(receipt)
+            var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            object.removeValue(forKey: "observationFinished")
+            return try JSONDecoder().decode(GuardReceipt.self, from: JSONSerialization.data(withJSONObject: object))
+        }
+
+        let noCheck = try legacy(attempt(nil))
+        #expect(noCheck.valid && noCheck.sent == 11 && noCheck.failed == 0 && noCheck.confirmed == 0)
+        #expect(ReceiptDetails(receipt: noCheck).outcome == L10n.text("ui.receipt.sentCount", 11)
+                + " · " + L10n.text("ui.receipt.noCheck"))
+
+        let initial = try attempt(GuardCheckStart(.launchGate, at: instant))
+        for receipt in [initial, try legacy(initial)] {
+            #expect(!receipt.hasFinalObservation && receipt.confirmedAt == nil)
+            #expect(ReceiptDetails(receipt: receipt).outcome.contains(L10n.text("receipts.noResult")))
+        }
+        for count in [0, 3, 11] {
+            var receipt = initial
+            receipt.finish(.init(actionID: record.id, trigger: .launchGate, decisionMS: 0, signalMS: 0,
+                                 exitMS: count == 11 ? 15 : nil, sentCount: 11, failedCount: 0,
+                                 confirmedCount: count, finished: true))
+            #expect(receipt.valid && receipt.hasFinalObservation)
+            #expect((receipt.confirmedAt != nil) == (count == 11))
+            let outcome = ReceiptDetails(receipt: receipt).outcome
+            #expect(!outcome.contains(L10n.text("receipts.noResult")))
+            if count < 11 {
+                #expect(outcome.contains(L10n.text("ui.receipt.unconfirmed", 11 - count)))
+                #expect(outcome.contains(L10n.text("ui.receipt.finished")))
+            }
+            let old = try legacy(receipt)
+            if count > 0 {
+                #expect(outcome.contains(L10n.text("ui.receipt.confirmed", count)))
+                #expect(ReceiptDetails(receipt: old).outcome == outcome)
+            } else {
+                #expect(!old.hasFinalObservation)
             }
         }
     }

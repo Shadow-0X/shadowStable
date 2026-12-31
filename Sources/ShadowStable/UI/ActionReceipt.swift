@@ -227,6 +227,8 @@ struct ActionReceipt: View {
                     } else {
                         Text(L10n.text("ui.receipt.noObservation"))
                     }
+                    Text(L10n.text("receipts.evidence"))
+                        .foregroundStyle(Color.ssSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)

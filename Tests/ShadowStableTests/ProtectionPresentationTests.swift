@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ShadowStable
 
@@ -9,6 +10,81 @@ struct ProtectionPresentationTests {
         func runFullCheck(trigger: RecordTrigger, baselineIP: String?, previousIP: String?) async -> StabilityReport {
             fatalError("Unexpected network check")
         }
+    }
+
+    @Test("An expired launch shortcut and an ignored advisory do not imply an active gate")
+    func shortcutExpiry() async throws {
+        try await withTempDirectory { dir in
+            let probe = OfflineProbe()
+            let model = AppViewModel(quickProbe: probe, stabilityProbe: probe,
+                                     historyStore: HistoryStore(baseDirectory: dir), enableLaunchGateObserver: false)
+            let menu = StatusBarController(viewModel: model, onOpenMainWindow: {}, onQuitApp: {})
+            @MainActor func label() -> String { menu.buildAccessibilitySummary(menu.menuAlerts) }
+            let path = dir.appendingPathComponent("Example.app")
+            try Data().write(to: path)
+            let ip = "192.0.2.10"
+            model.settings = AppSettings(baselineIP: ip, passiveMonitoringEnabled: true, autoKillOnAnomalyEnabled: true)
+            model.settings.guardTargetApps = [GuardTargetApp(displayName: "Example", appBundlePath: path.path)]
+            model.settings.blockRelaunchWhileTripped = true
+            model.settings.killOnBlockedVerdict = true
+            model.settings.expectPublicUDPBlocked = true
+            model.settings.ignoreStripeDependencyWarning = true
+            model.settings.checkAlerts = ["dns.udp_stun_leak": .init(warn: .mute)]
+            model.passiveStatus = PassiveMonitorStatus(
+                isRunning: true, intervalMinutes: 5, lastQuickCheckAt: nil, lastQuickIP: nil,
+                lastQuickSource: nil, lastQuickColo: nil, lastEscalationAt: nil, networkSatisfied: true
+            )
+            let checks = CheckItemResult.builtInIDs.map { id in
+                let udp = id == "dns.udp_stun_leak", payment = id == "claude.dependencies"
+                return CheckItemResult(id: id, category: .ipIdentity, title: id,
+                    status: udp ? .warn : (payment ? .info : .pass), value: "fixture",
+                    evidence: udp ? .stunTimeoutWithReference : (payment ? .paymentOnly : nil))
+            }
+            let time = Date().addingTimeInterval(-65)
+            let report = StabilityReport(timestamp: time, trigger: .manualClick,
+                snapshot: IPSnapshot(ipv4: ip, countryCode: "US", mainSiteIPv4Verified: true,
+                                     mainSiteRetestIPv4: ip, mainSiteRetestCountryCode: "US"),
+                checks: checks, overallVerdict: .caution, summary: "", baselineIP: ip,
+                ipChangedFromPrevious: false, matchesBaseline: true, durationMs: 1)
+            model.latestReport = report
+            model.lastRecoveryReview = RecoveryReview.evaluate(report, settings: model.settings, failedChecks: [], now: time)
+            model.verifiedRevision = model.passiveMonitor.revision.current
+            model.verifiedReportID = report.id
+            #expect(model.lastRecoveryReview == .verifiedWithAdvisories)
+            #expect(model.currentIPv4 == ip && !model.canSafelyLaunchProtectedApps)
+            #expect(model.showsUnlockedGate && model.lastReportTitle == L10n.text("ui.pastWarn"))
+            #expect(label().contains(L10n.text("ui.gateClear")))
+            #expect(label().contains(L10n.text("ui.menu.launchExpired")))
+            #expect(label().contains(L10n.text("menu.checkHint")))
+            #expect(label().contains(L10n.text("ui.menu.mutedCount", 1)))
+            #expect(!label().contains(L10n.text("ui.menu.unavailable")))
+
+            model.passiveMonitor.revision.advance()
+            #expect(label().contains(L10n.text("ui.menu.launchReview")))
+            #expect(!label().contains(L10n.text("ui.menu.launchExpired")))
+            model.markGuardTripped(reason: "fixture", baselineOnly: false)
+            #expect(model.gateLocked && !model.showsUnlockedGate)
+            #expect(label().contains(L10n.text("recovery.recheck")))
+            #expect(!label().contains(L10n.text("ui.gateClear")))
+            model.settings.recoveryMode = .manual
+            #expect(label().contains(L10n.text("recovery.manualLock")))
+            await model.shutdown()
+        }
+    }
+
+    @Test("A failed Claude connection leaves the exit unverified, distinct from a restricted region")
+    func failedConnection() {
+        func summary(_ reason: CheckItemResult.FailureReason) -> String? {
+            let item = CheckItemResult(id: "ip.claude_exit", category: .ipIdentity, title: "Claude",
+                                       status: .fail, value: "", failureReason: reason)
+            let report = StabilityReport(trigger: .launchGate, snapshot: IPSnapshot(ipv4: "192.0.2.10"),
+                checks: [item], overallVerdict: .blocked, summary: "", ipChangedFromPrevious: false,
+                matchesBaseline: true, durationMs: 1)
+            return StatusBarController.MenuAlerts(report: report, rules: [:]).summaryLine?.text
+        }
+        let unverified = L10n.text("ui.menu.exitUnverified")
+        #expect(summary(.unreachable)?.contains(unverified) == true)
+        #expect(summary(.restrictedRegion)?.contains(unverified) == false)
     }
 
     @Test("Relaunch coverage reflects enabled targets, live monitoring and the actual trip reasons")

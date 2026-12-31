@@ -20,7 +20,7 @@ struct RecoveryPolicyTests {
 
     private func sample(_ replacements: [CheckItemResult], age: TimeInterval = 0, changed: Bool = false,
                         verified: Bool = true, retest: String? = "192.0.2.10", omit: String? = nil,
-                        egressAge: TimeInterval? = nil) -> StabilityReport {
+                        egressAge: TimeInterval? = nil, trigger: RecordTrigger = .manualClick) -> StabilityReport {
         let checks = L10n.checkIDs.sorted().filter { $0 != omit }.map { id in
             replacements.first { $0.id == id } ?? CheckItemResult(id: id, category: .ipIdentity,
                 title: L10n.text("probe.\(id).title"), status: .pass, value: "ok")
@@ -30,7 +30,7 @@ struct RecoveryPolicyTests {
         let result = VerdictEvaluator.evaluate(checks: checks, snapshot: snapshot, matchesBaseline: true,
                                                ipChangedFromPrevious: changed)
         return StabilityReport(timestamp: Date().addingTimeInterval(-age),
-            egressObservedAt: egressAge.map { Date().addingTimeInterval(-$0) }, trigger: .manualClick,
+            egressObservedAt: egressAge.map { Date().addingTimeInterval(-$0) }, trigger: trigger,
             snapshot: snapshot, checks: checks, overallVerdict: result.verdict, summary: result.summary,
             baselineIP: ip, previousIP: changed ? "203.0.113.91" : ip,
             ipChangedFromPrevious: changed, matchesBaseline: true, durationMs: 40)
@@ -253,6 +253,186 @@ struct RecoveryPolicyTests {
                 vm.releaseGuardTripManually()
                 #expect(!vm.isGuardTripped && !vm.canSafelyLaunchProtectedApps)
             }
+            await vm.shutdown()
+        }
+    }
+
+    private actor OutageProbe: StabilityProbing {
+        let gate = ProbeGate()
+        private let reports: [StabilityReport]
+        private let holdAt: Int?
+        private(set) var calls: [RecordTrigger] = []
+
+        init(_ reports: [StabilityReport], holdAt: Int? = nil) {
+            self.reports = reports
+            self.holdAt = holdAt
+        }
+
+        func runFullCheck(trigger: RecordTrigger, baselineIP: String?, previousIP: String?) async -> StabilityReport {
+            let index = calls.count
+            calls.append(trigger)
+            if index + 1 == holdAt { await gate.wait() }
+            return reports[min(index, reports.count - 1)]
+        }
+    }
+
+    private func outage(_ trigger: RecordTrigger, extra: [CheckItemResult] = []) -> StabilityReport {
+        let service = StabilityProbeService()
+        let traces = ProbeConstants.claudeTraceTargets.enumerated().map { index, target in
+            StabilityProbeService.TraceProbeOutcome(index: index, target: target, trace: nil,
+                statusCode: nil, latencyMs: nil, errorDescription: "fixture")
+        }
+        return sample([
+            service.buildClaudeExitCheck(mainProbe: traces.first, isRestrictedRegion: false),
+            service.buildSplitConsistencyCheck(traceResults: traces, ipInfoData: nil, primaryIP: ip),
+            service.buildClaudeCoreLatencyCheck(traceResults: traces),
+            dependencies(coreDown: true, daily: true)
+        ] + extra, verified: false, retest: nil, trigger: trigger)
+    }
+
+    private func monitoring(_ dir: URL, _ probe: OutageProbe, _ backend: FakeProcesses,
+                            settings: AppSettings? = nil) async throws -> AppViewModel {
+        let quick = MockQuickIPProbe(results: [], fallback: .init(ipv4: ip, loc: "US", source: "fixture"))
+        let vm = try await testViewModel(dir: dir, settings: settings ?? tailored, quick: quick,
+            full: probe, backend: backend, timerIntervalOverrideSeconds: 3600)
+        await vm.passiveMonitor.waitForRequestedCheck()
+        await vm.guardStatusScanTask?.value
+        return vm
+    }
+
+    @Test("A launch-triggered outage observes exits and rechecks even after all targets have stopped")
+    func launchRecoveryAfterOutage() async throws {
+        try await withTempDirectory { dir in
+            let initial = sample([], trigger: .passiveNetworkChange)
+            let failure = outage(.launchGate)
+            #expect(failure.overallVerdict == .blocked && failure.matchesBaseline == true)
+            #expect(failure.summary == L10n.text("ui.menu.exitUnverified"))
+            #expect(GuardPolicyEvaluator.triggerReason(for: failure, settings: tailored) == L10n.text("reason.coreUnavailable"))
+            let restored = sample(expectedAdvisories, trigger: .passiveIPChange)
+            let probe = OutageProbe([initial, failure, restored])
+            let backend = FakeProcesses()
+            let vm = try await monitoring(dir, probe, backend)
+            let monitor = vm.passiveMonitor
+            let app = desktopProcess(7132)
+            backend.processes = [app]
+            _ = await vm.handleLaunchedApplication(pid: app.pid, bundleIdentifier: app.bundleIdentifier,
+                executablePath: app.executablePath, bundlePath: app.appBundlePath)
+            await monitor.waitForRequestedCheck()
+            await vm.guardObservationTask?.value
+            await vm.receiptSaveTask?.value
+            let receipt = try #require(vm.guardReceipts.first)
+            #expect(receipt.reason == .risk && receipt.trigger == .launchGate)
+            #expect(receipt.sent == 1 && receipt.confirmed == 1 && receipt.exitMS != nil)
+            #expect(vm.isGuardTripped && !vm.canSafelyLaunchProtectedApps)
+            let start = ContinuousClock.now
+            await monitor.handleTimerTick(now: start + .seconds(10))
+            #expect(await probe.calls == [.passiveNetworkChange, .launchGate])
+            for _ in 0..<5 { await monitor.handleTimerTick(now: start + .seconds(16)) }
+            #expect(!vm.isGuardTripped && vm.canSafelyLaunchProtectedApps)
+            #expect(vm.latestReport?.id == restored.id && vm.lastRecoveryReview == .verifiedWithAdvisories)
+            for _ in 0..<6 { await monitor.handleTimerTick(now: start + .seconds(61)) }
+            #expect(await probe.calls == [.passiveNetworkChange, .launchGate, .passiveIPChange])
+            #expect(backend.attempts == [app.pid])
+            await vm.shutdown()
+        }
+    }
+
+    @Test("A scheduled check coinciding with the second outage retry does not create an extra check")
+    func ordinaryAndRetryCoalesce() async throws {
+        try await withTempDirectory { dir in
+            var settings = tailored
+            settings.passiveCheckIntervalMinutes = 1
+            let probe = OutageProbe([outage(.passiveNetworkChange), outage(.passiveIPChange), outage(.passiveIPChange)])
+            let vm = try await monitoring(dir, probe, FakeProcesses(), settings: settings)
+            let start = ContinuousClock.now
+            for second in 1...70 {
+                await vm.passiveMonitor.handleTimerTick(now: start + .seconds(second))
+            }
+            #expect(await probe.calls == [.passiveNetworkChange, .passiveIPChange, .passiveIPChange])
+            #expect(vm.isGuardTripped && !vm.canSafelyLaunchProtectedApps)
+            await vm.shutdown()
+        }
+    }
+
+    @Test("A shortcut expires without a network request, a fresh lock or loss of the longer-lived IP reading")
+    func expiryOnlyAffectsShortcut() async throws {
+        try await withTempDirectory { dir in
+            let probe = OutageProbe([sample([], trigger: .passiveNetworkChange)])
+            let vm = try await monitoring(dir, probe, FakeProcesses())
+            await vm.refreshPassiveStatus()
+            let report = sample(expectedAdvisories, egressAge: 59.5)
+            _ = await vm.acceptReport(report, priorAction: nil, stamp: vm.passiveMonitor.revision.current)
+            #expect(vm.canSafelyLaunchProtectedApps)
+            #expect(await eventually { vm.launchReviewExpired })
+            #expect(vm.currentIPv4 == ip && !vm.isGuardTripped && !vm.canSafelyLaunchProtectedApps)
+            #expect(vm.unavailableLaunchTitle == L10n.text("ui.menu.launchExpired"))
+            #expect(await probe.calls == [.passiveNetworkChange])
+            await vm.shutdown()
+        }
+    }
+
+    @Test("An outage has just two early slots. No shortcut for a real leak, manual mode or missing proof",
+          arguments: ["persistent", "leak", "manual", "oneReading", "newLeak", "sleep"])
+    func boundedOutageChecks(_ mode: String) async throws {
+        try await withTempDirectory { dir in
+            var settings = tailored
+            if mode == "manual" { settings.recoveryMode = .manual }
+            let leak = item(udpID, .fail)
+            let locked = outage(.passiveNetworkChange, extra: mode == "leak" ? [leak] : [])
+            let next: StabilityReport
+            switch mode {
+            case "oneReading": next = sample([], retest: nil, trigger: .passiveIPChange)
+            case "newLeak": next = sample([leak], trigger: .passiveIPChange)
+            default: next = outage(.passiveIPChange)
+            }
+            let probe = OutageProbe([locked, next, outage(.passiveIPChange)])
+            let backend = FakeProcesses([desktopProcess(7133)])
+            let vm = try await monitoring(dir, probe, backend, settings: settings)
+            let start = ContinuousClock.now
+            let times = mode == "sleep" ? [100, 101, 150] : [16, 22, 61, 78, 145]
+            for offset in times {
+                for _ in 0..<5 { await vm.passiveMonitor.handleTimerTick(now: start + .seconds(offset)) }
+                #expect(vm.isGuardTripped && !vm.canSafelyLaunchProtectedApps)
+            }
+            let count = mode == "newLeak" ? 2 : (["persistent", "oneReading"].contains(mode) ? 3 : 1)
+            #expect(await probe.calls.count == count)
+            #expect(backend.attempts == [7133])
+            await vm.shutdown()
+        }
+    }
+
+    @Test("An explicit recheck waits for an older launch or timer decision and then samples the cleared route",
+          arguments: [false, true])
+    func recheckDuringBlockedDecision(_ timer: Bool) async throws {
+        try await withTempDirectory { dir in
+            let first = timer ? outage(.passiveNetworkChange) : sample([], trigger: .passiveNetworkChange)
+            let older = outage(timer ? .passiveIPChange : .launchGate)
+            let restored = sample(expectedAdvisories)
+            let probe = OutageProbe([first, older, restored], holdAt: 2)
+            let backend = FakeProcesses()
+            let vm = try await monitoring(dir, probe, backend)
+            let monitor = vm.passiveMonitor
+            let inFlight = Task {
+                if timer {
+                    await monitor.handleTimerTick(now: ContinuousClock.now + .seconds(16))
+                } else {
+                    await monitor.requestCheck(trigger: .launchGate)
+                    await monitor.waitForRequestedCheck()
+                }
+            }
+            #expect(await eventually { await probe.gate.count == 1 })
+            vm.triggerActiveCheck(.manualClick)
+            try? await Task.sleep(for: .milliseconds(25))
+            #expect(vm.isChecking)
+            #expect(await probe.calls.count == 2)
+            await probe.gate.open()
+            await inFlight.value
+            await vm.activeCheckTask?.value
+            #expect(await probe.calls.last == .manualClick)
+            #expect(!vm.isGuardTripped && vm.latestReport?.id == restored.id)
+            #expect(await vm.historyStore.getLatestReport()?.id == restored.id)
+            let ids = vm.historyEntries.prefix(2).map(\.id)
+            #expect(ids == [restored.id, older.id])
             await vm.shutdown()
         }
     }

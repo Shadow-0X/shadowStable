@@ -28,6 +28,8 @@ Open **Latest action** after a rule triggers, or choose **Actions** in History. 
 
 Choose an unlock policy in **Guard rules**. **Check each cause** is the default. It verifies the original issues and current exit. Select **Recheck network** or wait for the next scheduled check while monitoring is active. **Strict** requires a passing full check. **Manual only** keeps the lock until you release it. The app never reopens protected apps automatically.
 
+With monitoring and automatic recovery enabled, a lock caused solely by core service connection failures can be rechecked after about 15 and 60 seconds, even after protected apps exit. Only a full check that meets the unlock policy can release this lock. The menu bar launch shortcut also requires a valid check from the last 60 seconds. If it expires, select **Check network**.
+
 Enable **Public UDP is blocked by policy** only if your gateway restricts public UDP. In cause-based mode, a return to an approved address can clear after two matching main-site readings, subject to the IP and region rules and all other checks. With this option enabled, a STUN timeout alone can also be accepted under those conditions. UDP remains unverified. A previously confirmed leak must pass its own check.
 
 </details>
@@ -92,7 +94,7 @@ The app and DMG appear in `dist/`. Omit `--dmg` to build just the app.
 
 On a fresh install, monitoring is on and automatic force quit is off. The app does not import data from a separate directory used by an older version. Avoid copying old settings manually. **If existing settings in the same data directory enable automatic force quit, your rules can close selected apps as soon as shadowStable starts.** A missing, empty or unreadable target list in those settings does not authorize force quit for the default apps. Review and select your targets again.
 
-**To upgrade to 1.3.18 (26)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
+**To upgrade to 1.3.19 (27)**, choose **Quit** in the menu bar. Closing a window usually leaves the previous version running. Replace the app at its original path, then verify the version in **About shadowStable**, the login item and protection status.
 
 Use `--output-dir DIR` for a fresh output location. Add `--install` to also install at `/Applications/shadowStable.app`. The script refuses to overwrite either copy. Tests run offline by default. The independent flags `--device` and `--live` allow machine-specific checks and external probes respectively. See `./scripts/test.sh --help` for the separate login plist and child termination tests.
 
@@ -133,7 +135,7 @@ An unexpected page or an IPv6-only response alone does not trigger the outage ru
 
 **False positives can cost you unsaved work.** Split routing and inaccurate location data can trigger a rule. Matching helper processes under your account may also be terminated. The relaunch guard checks the identity of a GUI app after macOS reports its launch. With monitoring and the relaunch guard enabled, local scans also enforce high-risk and outage locks on selected command-line processes about once a second, even during a network probe. When only the baseline differs, cause-based mode can recheck the main site on a GUI launch. In strict and manual modes, the CLI lock also remains active until release. A process may send data before the guard responds.
 
-Action records show the reason, decision, first quit request and exit confirmation. Elapsed times start when the check begins, excluding any earlier wait for a sample. Confirmation requires observing the original process instance exit. An unconfirmed exit has no elapsed time. Manual force quits and direct blocks at GUI app launch have no exit verification.
+Action records show the reason, decision, first quit request and exit confirmation. Elapsed times start when the check begins, excluding any earlier wait for a sample. Confirmation requires observing the original process instance exit. An unconfirmed exit has no elapsed time. For a GUI app launch, timing starts when the gate begins handling the launch event. Manual force quits have no exit verification.
 
 Open the relevant History entry to see a linked action. The Actions list also covers interventions while a full check is pending or fails to save, direct launch blocks and manual force quits. Failed signals, untracked processes and interrupted observations cannot count as confirmed exits.
 

@@ -19,6 +19,10 @@ struct GuardReceipt: Codable, Identifiable, Equatable, Sendable {
     let failed: Int
     private(set) var confirmed = 0
     private(set) var exitMS: Int?
+    // Older receipts cannot distinguish a completed zero count from the initial value.
+    private(set) var observationFinished: Bool?
+
+    var hasFinalObservation: Bool { confirmed > 0 || observationFinished == true }
 
     init?(record: GuardActionRecord, reason: Reason, signals: GuardSignals,
           origin: GuardCheckStart?, decision: ContinuousClock.Instant, at time: Date) {
@@ -32,6 +36,7 @@ struct GuardReceipt: Codable, Identifiable, Equatable, Sendable {
         requestMS = origin?.elapsedMS(to: request)
         sent = record.terminatedApps.count
         failed = record.failedApps.count
+        if origin != nil && sent > 0 { observationFinished = false }
     }
 
     mutating func finish(_ observation: GuardObservation) {
@@ -39,6 +44,7 @@ struct GuardReceipt: Codable, Identifiable, Equatable, Sendable {
               observation.sentCount == sent, observation.failedCount == failed,
               observation.decisionMS == decisionMS, observation.confirmedCount <= sent else { return }
         confirmed = observation.confirmedCount
+        observationFinished = true
         if confirmed == sent && sent > 0 { exitMS = observation.exitMS }
     }
 
